@@ -1,10 +1,10 @@
-# Planificador de osteotomías de rodilla
+# Kneengle
 
 > Herramienta de apoyo a la planificación, sin validación clínica. No sustituye el
 > juicio del cirujano ni la medición con un software validado. Úsala bajo tu propia
 > responsabilidad.
 
-Herramienta de planificación de osteotomías alrededor de la rodilla sobre telerradiografía.
+Planificación de osteotomías alrededor de la rodilla sobre telerradiografía.
 Se marcan puntos sobre la imagen y el programa calcula los ángulos, propone la técnica y
 planifica la cuña según el método de Miniaci.
 

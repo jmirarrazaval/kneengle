@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Planificador de osteotomías de rodilla</title>
+<title>Kneengle, planificador de osteotomías de rodilla</title>
 <meta name="claude:search" content="Herramienta para analizar una telerradiografía de extremidades inferiores marcando landmarks sobre la imagen. Calcula HKA, mLDFA, MPTA, JLCA, MAD, línea de carga y aplica el algoritmo AKUMA para orientar entre osteotomía tibial, femoral, doble nivel o prótesis unicompartimental. Incluye planificación de la cuña por el método de Miniaci. La imagen nunca sale del navegador. Parecido a un módulo de osteotomía de mediCAD o TraumaCad.">
 <style>
 :root{--bg:#0c0e11;--p1:#14171c;--p2:#1a1e25;--ln:#272d37;--tx:#e7eaef;--mu:#929aa8;--ac:#3ddc97;--wn:#f0b429;--dg:#ef6a5a;--bl:#5aa9ff;--r:7px}
@@ -27,8 +27,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .side-sel button.on{background:var(--ac);color:#06281c}
 </style>
 <div id="top">
-  <h1>Planificador de osteotomías de rodilla</h1>
-  <span class="sub" id="subT">análisis coronal sobre telerradiografía</span>
+  <h1>Kneengle</h1>
+  <span class="sub" id="subT">planificador de osteotomías de rodilla, plano coronal</span>
   <span class="sp"></span>
   <div class="side-sel" id="modeSel"><button data-m="cor" class="on">Coronal</button><button data-m="sag" id="sagTab">+ Plano sagital</button></div>
   <div class="side-sel" id="sideSel">
@@ -2398,7 +2398,7 @@ function setMode(m){
  if(img){if(DCM)setupWL();else $('#dcmSec').style.display='none';}
  else{$('#dcmSec').style.display='none';hidePicker();dropErr(null);}
  $('#dropTitle').textContent=(m==='sag')?'Carga la radiografía lateral':'Carga la telerradiografía';
- $('#subT').textContent=(m==='sag')?'slope y altura rotuliana sobre lateral estricta':'análisis coronal sobre telerradiografía';
+ $('#subT').textContent='planificador de osteotomías de rodilla, plano '+((m==='sag')?'sagital':'coronal');
  resize();renderAll();}
 document.querySelectorAll('#modeSel button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
 
