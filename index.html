@@ -1,0 +1,2657 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planificador de osteotomías de rodilla</title>
+<meta name="claude:search" content="Herramienta para analizar una telerradiografía de extremidades inferiores marcando landmarks sobre la imagen. Calcula HKA, mLDFA, MPTA, JLCA, MAD, línea de carga y aplica el algoritmo AKUMA para orientar entre osteotomía tibial, femoral, doble nivel o prótesis unicompartimental. Incluye planificación de la cuña por el método de Miniaci. La imagen nunca sale del navegador. Parecido a un módulo de osteotomía de mediCAD o TraumaCad.">
+<style>
+:root{--bg:#0c0e11;--p1:#14171c;--p2:#1a1e25;--ln:#272d37;--tx:#e7eaef;--mu:#929aa8;--ac:#3ddc97;--wn:#f0b429;--dg:#ef6a5a;--bl:#5aa9ff;--r:7px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--tx);font:15px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-weight:500;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#top{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--ln);background:var(--p1)}
+#top h1{font-size:16px;letter-spacing:.2px}
+#top .sub{color:var(--mu);font-size:12.5px}
+#top .sp{flex:1}
+.side-sel{display:flex;border:1px solid var(--ln);border-radius:var(--r);overflow:hidden}
+.side-sel button{background:transparent;border:0;padding:5px 13px;font-size:13px;color:var(--mu)}
+.side-sel button.on{background:var(--ac);color:#06281c}
+</style>
+<div id="top">
+  <h1>Planificador de osteotomías de rodilla</h1>
+  <span class="sub" id="subT">análisis coronal sobre telerradiografía</span>
+  <span class="sp"></span>
+  <div class="side-sel" id="modeSel"><button data-m="cor" class="on">Coronal</button><button data-m="sag" id="sagTab">+ Plano sagital</button></div>
+  <div class="side-sel" id="sideSel">
+    <button data-s="D" class="on">Derecha</button><button data-s="I">Izquierda</button>
+  </div>
+</div>
+
+<style>
+#main{display:grid;grid-template-columns:1fr 395px;height:calc(100% - 49px)}
+@media (max-width:900px){#main{grid-template-columns:1fr;height:auto}}
+#stage{position:relative;background:#000;overflow:hidden;min-height:420px}
+#cv{display:block;width:100%;height:100%;cursor:crosshair}
+#drop{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:var(--mu);padding:28px}
+#drop.hide{display:none}
+#drop strong{color:var(--tx);font-weight:500;font-size:17px}
+.btn{background:var(--p2);border:1px solid var(--ln);border-radius:var(--r);padding:8px 15px;font-size:13.5px}
+.btn:hover{border-color:#3a4250}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:#06281c}
+.btn.sm{padding:5px 10px;font-size:12.5px}
+#loupe{position:absolute;width:210px;height:210px;border:1px solid var(--ln);border-radius:50%;overflow:hidden;pointer-events:none;display:none;background:#000;box-shadow:0 6px 24px rgba(0,0,0,.6)}
+#loupe canvas{display:block}
+.pk{display:flex;gap:11px;align-items:baseline;padding:8px 12px;border-bottom:1px solid var(--ln);cursor:pointer;font-size:13px}
+.pk:last-child{border-bottom:0}
+.pk:hover{background:var(--p2)}
+.pk .d{color:var(--tx);font-variant-numeric:tabular-nums;min-width:92px}
+.pk .s{color:var(--mu);flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk .n{color:#67707e;font-size:11.5px}
+table.vt{border-collapse:collapse;width:100%;font-size:12.5px}
+table.vt th,table.vt td{border-bottom:1px solid var(--ln);padding:5px 7px;text-align:right;font-variant-numeric:tabular-nums}
+table.vt th{color:var(--mu);font-weight:400;text-align:right;white-space:nowrap}
+table.vt td.l,table.vt th.l{text-align:left}
+table.vt input{width:58px;background:var(--p2);border:1px solid var(--ln);color:var(--tx);border-radius:4px;padding:2px 5px;font:inherit;font-size:12.5px;text-align:right}
+table.vt tr.sum td,table.vt tr.sum th{border-top:1px solid var(--border-strong,#3a4250);color:var(--tx)}
+.cr{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:5px;font-size:12.5px}
+.cr:hover{background:var(--p2)}
+.cr .nm{flex:1;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cr .dt{color:#67707e;font-size:11px}
+.cr button{background:none;border:0;color:var(--mu);padding:1px 4px;font-size:12px}
+.cr button:hover{color:var(--tx)}
+#hudZ{position:absolute;right:12px;bottom:10px;display:flex;gap:6px;align-items:center;background:rgba(10,12,15,.78);padding:4px 7px;border-radius:5px}
+#hudZ #zPct{color:var(--tx);font-size:11.5px;font-variant-numeric:tabular-nums;min-width:48px;text-align:right;margin-right:3px}
+.zb{background:var(--p2);border:1px solid var(--ln);color:var(--mu);border-radius:4px;padding:2px 7px;font-size:11.5px}
+.zb:hover{color:var(--tx);border-color:#3a4250}
+#hudL{position:absolute;left:12px;bottom:10px;color:var(--mu);font-size:11.5px;background:rgba(10,12,15,.78);padding:4px 9px;border-radius:5px;pointer-events:none}
+</style>
+<div id="main">
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="loupe"><canvas id="lcv" width="210" height="210"></canvas></div>
+  <div id="hudM" style="position:absolute;left:12px;bottom:36px;display:none;background:rgba(10,12,15,.82);padding:5px 10px;border-radius:5px;font-size:12px;color:var(--tx);font-variant-numeric:tabular-nums;pointer-events:none"></div>
+  <div id="hudL">rueda o doble clic: zoom - + − 0 - arrastrar: desplazar - flechas: ajuste fino</div>
+  <div id="hudZ"><button class="zb" id="simBtn" style="display:none">Ver corrección</button><span id="zPct">100 %</span><button class="zb" data-z="fit">Ajustar</button><button class="zb" data-z="1">1:1</button><button class="zb" data-z="2">2:1</button><button class="zb" data-z="4">4:1</button></div>
+  <div id="repPane" style="display:none;position:absolute;inset:0;background:#2a2d33;overflow:auto;padding:16px">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <h3 style="font-size:15px;color:var(--tx)">Informe del caso</h3>
+      <span style="flex:1"></span>
+      <input id="repName" placeholder="Código del caso" style="background:var(--p2);border:1px solid var(--ln);color:var(--tx);border-radius:5px;padding:5px 8px;font:inherit;font-size:13px;width:190px">
+      <button class="btn sm" id="repPrint">Imprimir</button>
+      <button class="btn sm" id="repDown">Descargar PNG</button>
+      <button class="btn sm" id="repCopy">Copiar</button>
+      <button class="btn sm" id="repClose">Cerrar</button>
+    </div>
+    <div id="repHold" style="display:flex;justify-content:center"></div>
+    <div id="repMsg" style="text-align:center;font-size:12px;color:var(--mu);margin-top:9px"></div>
+  </div>
+  <div id="valPane" style="display:none;position:absolute;inset:0;background:var(--bg);overflow:auto;padding:18px 20px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px">
+      <h3 style="font-size:15px">Validación contra referencia</h3>
+      <span style="flex:1"></span>
+      <button class="btn sm" id="valCopy">Copiar tabla</button>
+      <button class="btn sm" id="valClose">Cerrar</button>
+    </div>
+    <div id="valBody" style="font-size:13px"></div>
+  </div>
+  <div id="drop">
+    <strong id="dropTitle">Carga la telerradiografía</strong>
+    <div style="max-width:450px;font-size:13.5px">Arrastra aquí el ZIP del estudio, un DICOM o una imagen. Con DICOM obtienes los 12 o 16 bits originales, ventana ajustable y calibración automática desde la cabecera. Todo se procesa en tu navegador y nada se envía a ningún servidor.</div>
+    <label class="btn pri" style="cursor:pointer">Seleccionar archivo<input id="file" type="file" hidden></label>
+    <div id="dropErr" style="display:none;max-width:470px;color:var(--dg);font-size:13px;white-space:pre-wrap;text-align:left"></div>
+    <div id="busy" style="display:none;font-size:13.5px;color:var(--ac)"></div>
+    <div id="picker" style="display:none;width:min(620px,92%);text-align:left">
+      <div id="pkHead" style="font-size:13.5px;color:var(--tx);margin-bottom:9px"></div>
+      <div id="pkList" style="max-height:330px;overflow-y:auto;border:1px solid var(--ln);border-radius:var(--r);background:var(--p1)"></div>
+      <button class="btn sm" id="pkBack" style="margin-top:10px">Cargar otro archivo</button>
+    </div>
+  </div>
+</div>
+
+<style>
+.modes{display:flex;flex-direction:column;gap:7px}
+.modes button{text-align:left;background:var(--p2);border:1px solid var(--ln);border-radius:var(--r);padding:9px 12px;line-height:1.35}
+.modes button .mt{display:block;font-size:13.5px;color:var(--tx)}
+.modes button .ms{display:block;font-size:11.5px;color:var(--mu);margin-top:2px}
+.modes button.on{border-color:var(--ac);background:rgba(61,220,151,.09)}
+.modes button.on .mt{color:var(--ac);font-weight:600}
+#stageBar .sg{flex:1;text-align:center;font-size:11.5px;padding:5px 4px;border-radius:5px;border:1px solid var(--ln);color:var(--mu);background:var(--p2)}
+#stageBar .sg.on{color:#061018;background:var(--ac);border-color:var(--ac);font-weight:600}
+#stageBar .sg.ok{color:var(--ac);border-color:rgba(61,220,151,.5)}
+#panel{border-left:1px solid var(--ln);background:var(--p1);overflow-y:auto;padding:0 0 40px}
+.sec{border-bottom:1px solid var(--ln);padding:14px 16px}
+.sec h3{font-size:12px;text-transform:uppercase;letter-spacing:.9px;color:var(--mu);margin-bottom:10px}
+.cur{background:var(--p2);border:1px solid var(--ln);border-radius:var(--r);padding:11px 13px;margin-bottom:10px}
+.cur .n{font-size:11px;color:var(--ac);letter-spacing:.6px;text-transform:uppercase}
+.cur .t{font-size:15px;margin:3px 0 4px}
+.cur .h{font-size:12.5px;color:var(--mu);line-height:1.45}
+.plist{display:flex;flex-direction:column;gap:1px}
+.prow{display:flex;align-items:center;gap:8px;padding:4px 6px;border-radius:5px;font-size:13px;cursor:pointer}
+.prow:hover{background:var(--p2)}
+.prow.act{background:#1f2630}
+.dot{width:9px;height:9px;border-radius:50%;background:#39404c;flex:none}
+.dot.ok{background:var(--ac)}
+.prow .lb{flex:1;color:var(--mu)}
+.prow.done .lb{color:var(--tx)}
+.prow .xy{font-size:11px;color:#6b7482;font-variant-numeric:tabular-nums}
+.grp{font-size:11px;color:#636b79;text-transform:uppercase;letter-spacing:.7px;margin:10px 0 3px 6px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+</style>
+<div id="panel">
+
+  <div class="sec" id="dcmSec" style="display:none">
+    <h3>Imagen DICOM</h3>
+    <div id="dcmInfo" style="font-size:12px;color:var(--mu);line-height:1.55;margin-bottom:11px"></div>
+    <label class="fld" style="gap:12px">Nivel<input id="wlCen" type="range" style="flex:1;accent-color:var(--ac)"><span id="wlCenV" style="width:52px;text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)"></span></label>
+    <label class="fld" style="gap:12px">Ancho<input id="wlWid" type="range" style="flex:1;accent-color:var(--ac)"><span id="wlWidV" style="width:52px;text-align:right;font-variant-numeric:tabular-nums;color:var(--tx)"></span></label>
+    <div class="row"><button class="btn sm" id="wlAuto">Auto</button><button class="btn sm" id="wlInv">Invertir</button>
+    <span style="font-size:11.5px;color:var(--mu);align-self:center">botón derecho + arrastrar</span></div>
+  </div>
+
+  <div class="sec" id="modeSec">
+    <h3>Qué quieres hacer</h3>
+    <div class="modes" id="modeSel3"></div>
+    <div id="modeHint" style="font-size:12.5px;color:var(--mu);margin-top:9px"></div>
+  </div>
+
+  <div class="sec" id="caseSec">
+    <h3>Identificación</h3>
+    <label class="fld">Seudónimo del caso<input id="caseAlias" type="text" placeholder="p. ej. HTO-014" autocomplete="off"></label>
+    <label class="fld" style="margin-top:7px">Observador<input id="caseObs" type="text" placeholder="iniciales" autocomplete="off" maxlength="12"></label>
+    <div class="note" style="margin-top:7px">Nunca pongas nombre, RUT ni fecha de nacimiento. Un código tuyo que no identifique a nadie.</div>
+    <div id="syncLine" style="margin-top:9px"></div>
+  </div>
+
+  <div class="sec">
+    <h3>Marcado</h3>
+    <div id="stageBar" style="display:flex;gap:6px;margin-bottom:11px"></div>
+    <div class="cur" id="cur"><div class="n">Paso 1</div><div class="t">Carga una imagen para empezar</div><div class="h">Después se marcan 11 puntos en orden. Puedes volver a cualquiera haciendo clic en la lista.</div></div>
+    <div class="plist" id="plist"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn sm" id="undo">Borrar punto actual</button>
+      <button class="btn sm" id="clear">Reiniciar</button>
+      <button class="btn sm" id="togOpt">Bisagra y calibración</button>
+    </div>
+  </div>
+
+  <div class="sec" id="optSec" style="display:none">
+    <h3>Bisagra y calibración</h3>
+    <div id="calNote" style="font-size:12.5px;color:var(--mu);margin-bottom:10px">Los ángulos no necesitan calibración. Los milímetros sí.</div>
+    <div class="plist" id="plistOpt"></div>
+    <label class="fld" style="margin-top:4px"><span id="hMargLbl">Margen de la bisagra al córtex lateral</span>
+      <span><input id="hMargin" type="number" step="1" min="4" max="25" value="12" style="width:64px"> mm</span></label>
+    <div class="row" style="margin-top:10px;align-items:center">
+      <label style="font-size:12.5px;color:var(--mu)">Longitud real del marcador</label>
+      <input id="calmm" type="number" step="0.1" value="25" style="width:72px;background:var(--p2);border:1px solid var(--ln);color:var(--tx);border-radius:5px;padding:4px 7px;font:inherit;font-size:13px"> <span style="font-size:12.5px;color:var(--mu)">mm</span>
+    </div>
+  </div>
+
+  <div class="sec" id="resSec"><h3>Mediciones</h3><div id="res" style="color:var(--mu);font-size:13px">Marca los 11 puntos para obtener los ángulos.</div></div>
+  <div class="sec" id="sagSec" style="display:none"><h3>Plano sagital</h3><div id="sag"></div></div>
+  <div class="sec" id="akuSec" style="display:none"><h3>Algoritmo AKUMA</h3><div id="aku"></div></div>
+  <div class="sec" id="plnSec" style="display:none"><h3>Planificación</h3><div id="pln"></div></div>
+  <div class="sec" id="casesSec" style="display:none">
+    <h3>Casos</h3>
+    <div class="row" style="margin-bottom:9px">
+      <input id="caseName" placeholder="Código del caso, sin datos del paciente" style="flex:1;background:var(--p2);border:1px solid var(--ln);color:var(--tx);border-radius:5px;padding:5px 8px;font:inherit;font-size:13px">
+      <button class="btn sm" id="caseSave">Guardar</button>
+    </div>
+    <div id="caseList"></div>
+    <div class="row" style="margin-top:9px">
+      <button class="btn sm" id="valOpen" style="flex:1">Tabla de validación</button>
+      <button class="btn sm" id="casesCSV" style="flex:1">Descargar CSV</button>
+    </div>
+  </div>
+  <div class="sec" id="cmpSec" style="display:none"><h3>Ambas extremidades</h3><div id="cmp"></div></div>
+  <div class="sec" id="expSec" style="display:none"><div class="row"><button class="btn" id="copy" style="flex:1">Copiar informe</button><button class="btn" id="copyImg" style="flex:1">Copiar imagen</button></div>
+  <div class="row" style="margin-top:7px"><button class="btn" id="downImg" style="flex:1">Descargar imagen anotada</button></div>
+    <button class="btn pri" id="repOpen" style="width:100%;margin-top:8px">Informe para imprimir</button><div id="copied" style="font-size:12px;color:var(--ac);margin-top:7px;display:none">Informe copiado al portapapeles</div></div>
+  <div class="sec" style="border-bottom:0"><h3>Aviso</h3><div style="font-size:12px;color:var(--mu);line-height:1.5">Herramienta de apoyo a la planificación y la docencia. No es un dispositivo médico ni sustituye la medición en el visor del PACS. Las decisiones clínicas son del cirujano.</div></div>
+</div>
+</div>
+
+<style>
+.mline{display:flex;justify-content:space-between;align-items:baseline;padding:4px 0;border-bottom:1px solid #1d222a;font-size:13.5px}
+.mline:last-child{border-bottom:0}
+.mline .k{color:var(--mu)}
+.mline .v{font-variant-numeric:tabular-nums;font-size:14.5px}
+.mline .v small{color:var(--mu);font-size:11.5px;margin-left:5px}
+.flag{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.f-ok{background:var(--ac)}.f-wn{background:var(--wn)}.f-dg{background:var(--dg)}
+.verdict{background:var(--p2);border:1px solid var(--ln);border-left:3px solid var(--ac);border-radius:0 var(--r) var(--r) 0;padding:11px 13px;margin:11px 0 0}
+.verdict.wn{border-left-color:var(--wn)}.verdict.dg{border-left-color:var(--dg)}
+.verdict .vt{font-size:15px;margin-bottom:4px}
+.verdict .vd{font-size:12.5px;color:var(--mu);line-height:1.5}
+.note{font-size:12px;color:var(--mu);line-height:1.5;margin-top:9px}
+select,input[type=number]{background:var(--p2);border:1px solid var(--ln);color:var(--tx);border-radius:5px;padding:5px 8px;font:inherit;font-size:13px}
+label.fld{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mu);margin-bottom:9px}
+</style>
+
+<script src="dicomParser.min.js"></script>
+<script src="fflate.min.js"></script>
+<script src="dicom.js"></script>
+<script type="module">import {Decoder} from './lossless-min.js';window.JpegLosslessDecoder=Decoder;</script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const V={sub:(a,b)=>({x:a.x-b.x,y:a.y-b.y}),add:(a,b)=>({x:a.x+b.x,y:a.y+b.y}),
+ mul:(a,k)=>({x:a.x*k,y:a.y*k}),dot:(a,b)=>a.x*b.x+a.y*b.y,
+ len:a=>Math.hypot(a.x,a.y),mid:(a,b)=>({x:(a.x+b.x)/2,y:(a.y+b.y)/2}),
+ unit:a=>{const l=Math.hypot(a.x,a.y)||1;return{x:a.x/l,y:a.y/l}},
+ cross:(a,b)=>a.x*b.y-a.y*b.x};
+const DEG=180/Math.PI;
+function angBetween(u,v){const c=V.dot(u,v)/((V.len(u)*V.len(v))||1);return Math.acos(Math.max(-1,Math.min(1,c)))*DEG;}
+function circle3(a,b,c){const A=b.x-a.x,B=b.y-a.y,C=c.x-a.x,D=c.y-a.y;
+ const E=A*(a.x+b.x)+B*(a.y+b.y),F=C*(a.x+c.x)+D*(a.y+c.y),G=2*(A*(c.y-b.y)-B*(c.x-b.x));
+ if(Math.abs(G)<1e-9)return null;const x=(D*E-B*F)/G,y=(A*F-C*E)/G;return{x,y,r:Math.hypot(a.x-x,a.y-y)};}
+function inter(p1,p2,p3,p4){const d=(p1.x-p2.x)*(p3.y-p4.y)-(p1.y-p2.y)*(p3.x-p4.x);
+ if(Math.abs(d)<1e-9)return null;const a=p1.x*p2.y-p1.y*p2.x,b=p3.x*p4.y-p3.y*p4.x;
+ return{x:(a*(p3.x-p4.x)-(p1.x-p2.x)*b)/d,y:(a*(p3.y-p4.y)-(p1.y-p2.y)*b)/d};}
+function distToLine(p,a,b){const ab=V.sub(b,a);const t=V.dot(V.sub(p,a),ab)/(V.dot(ab,ab)||1);
+ return V.len(V.sub(p,V.add(a,V.mul(ab,t))));}
+function footOn(p,a,b){const ab=V.sub(b,a);const t=V.dot(V.sub(p,a),ab)/(V.dot(ab,ab)||1);return V.add(a,V.mul(ab,t));}
+function rot(p,c,deg){const r=deg/DEG,s=Math.sin(r),co=Math.cos(r),d=V.sub(p,c);
+ return{x:c.x+d.x*co-d.y*s,y:c.y+d.x*s+d.y*co};}
+
+const STEPS=[
+ {id:'h1',g:'Cabeza femoral',t:'Contorno de la cabeza femoral - 1 de 3',h:'Tres puntos bien separados sobre el borde articular. Se ajusta una circunferencia y se usa su centro: es más reproducible que estimar el centro a ojo.'},
+ {id:'h2',t:'Contorno de la cabeza femoral - 2 de 3',h:'Separa este punto del anterior; tres puntos juntos dan un ajuste inestable.'},
+ {id:'h3',t:'Contorno de la cabeza femoral - 3 de 3',h:'El tercero, idealmente repartiendo los tres por el contorno visible.'},
+ {id:'notch',g:'Fémur distal',t:'Centro del surco intercondíleo',h:'Vértice de la escotadura. Es el extremo distal del eje mecánico femoral (Kayaalp 2024).'},
+ {id:'femMed',t:'Cóndilo femoral medial',h:'Punto más distal del cóndilo medial. Junto con el lateral define la tangente a los cóndilos.'},
+ {id:'femLat',t:'Cóndilo femoral lateral',h:'Punto más distal del cóndilo lateral.'},
+ {id:'spines',g:'Tibia proximal',t:'Base de las espinas tibiales',h:'Punto medio entre la BASE de las dos espinas, no entre las puntas. Extremo proximal del eje mecánico tibial. La diferencia importa: midiendo en la base la diferencia mínima detectable fue 1,25°, y en las puntas 2,37° (Navali et al., Osteoarthritis Cartilage 2010). Si las espinas están borradas o tienen osteofitos, cambia el punto de rodilla al centro del platillo en el panel de mediciones.'},
+ {id:'tibMed',t:'Platillo tibial medial',h:'Extremo medial de la superficie subcondral. Define el 0% de la línea de carga.'},
+ {id:'tibLat',t:'Platillo tibial lateral',h:'Extremo lateral de la superficie subcondral. Define el 100%.'},
+ {id:'talMed',g:'Tobillo',t:'Borde medial de la cúpula astragalina',h:'El centro del tobillo se calcula como punto medio de los dos bordes.'},
+ {id:'talLat',t:'Borde lateral de la cúpula astragalina',h:'Último punto obligatorio.'}
+];
+const OPTS=[
+ {id:'hinge',g:'Para planificar la cuña',t:'Bisagra de la osteotomía',h:'Es donde termina el corte. El programa la calcula por ti siguiendo las reglas de seguridad; acéptala o haz clic donde prefieras dentro de la zona verde.'},
+ {id:'entry',t:'Entrada del corte',h:'El filo del hueso al lado opuesto a la bisagra. Es donde entra la sierra y define el largo L del corte. En la tibia, 3,5 a 4 cm bajo la interlínea medial; las marcas sobre la cortical te indican 3, 3,5, 4 y 4,5 cm.'},
+ {id:'adductor',g:'Referencias femorales',t:'Margen proximal del tubérculo aductor',h:'Para apertura lateral y para cierre lateral. La bisagra debe quedar a ese nivel o distal: la incidencia de fractura de bisagra medial baja de 53% a 27%, y el periostio con el tendón aductor sostienen el fragmento aunque la bisagra se fracture.'},
+ {id:'latInflex',t:'Punto de inflexión del fémur distal lateral',h:'Margen proximal de la región epicondílea lateral, donde el córtex cambia de dirección. Para cierre medial la bisagra va 5 mm distal a ese punto: en elementos finitos la deformación fue menor ahí que al nivel o 5 mm proximal.'},
+ {id:'widMed',g:'Ancho del platillo',t:'Borde medial del platillo, el ancho real',h:'Extremo medial del hueso a la altura de la meseta, no el punto de la tangente. Define el 0 % de la línea de carga. Sin estos dos puntos el porcentaje se calcula sobre la tangente, que es más corta y lo sobrestima.'},
+ {id:'widLat',t:'Borde lateral del platillo, el ancho real',h:'Extremo lateral del hueso a la misma altura. Define el 100 %.'},
+ {id:'medCortex',t:'Filo interno de la tibia, 2 o 3 puntos',h:'Clics sobre el filo interno de la tibia, entre la meseta y unos 5 cm más abajo. Fija dónde entra la sierra y el largo L del corte, del que salen los milímetros de cuña. Sin esto el filo se detecta solo, que en el lado interno funciona bien salvo con mucha partes blandas o poco contraste.'},
+ {id:'femLatCortex',t:'Filo externo del fémur, 2 o 3 puntos',h:'Clics sobre el filo externo del fémur distal, repartidos entre la región epicondílea y unos centímetros más proximal. Con tres o más se ajusta una parábola, que respeta el ensanchamiento de la metáfisis.'},
+ {id:'femMedCortex',t:'Filo interno del fémur, 2 o 3 puntos',h:'Clics sobre el filo interno del fémur distal, desde el tubérculo aductor hacia proximal. Con tres o más se ajusta una parábola.'},
+ {id:'latCortex',t:'Filo externo de la tibia, 2 o 3 puntos',h:'Haz clic en varios puntos sobre el filo externo de la tibia, repartidos entre la meseta y unos centímetros más abajo. Con dos o más se ajusta la línea cortical por mínimos cuadrados y de ahí salen la zona segura y el puente óseo. Es lo más fiable: a esta altura la cabeza del peroné se superpone a la tibia y ningún detector automático distingue un filo del otro. «Borrar punto actual» quita el último.'},
+ {id:'fibula',t:'Punta de la cabeza del peroné',h:'Opcional. Permite comprobar que la bisagra no quede craneal a la punta del peroné, que es lo que se asocia a fractura de bisagra tipo III.'},
+ {id:'cal1',g:'Calibración',t:'Marcador - extremo 1',h:'Un objeto de longitud conocida en la placa.'},
+ {id:'cal2',t:'Marcador - extremo 2',h:'El otro extremo del mismo objeto.'}
+];
+const ALL=STEPS.concat(OPTS);
+const SAGSTEPS=[
+ {id:'ax1',g:'Eje tibial proximal',t:'Centro del canal, proximal',h:'Centro del canal medular unos 5 cm bajo la interlínea. Define el eje anatómico proximal de la tibia.'},
+ {id:'ax2',t:'Centro del canal, distal',h:'Centro del canal unos 15 cm bajo la interlínea. Cuanto más separados, más estable el eje.'},
+ {id:'ant',g:'Platillo medial',t:'Borde anterior del platillo medial',h:'En la lateral estricta, el borde anterior de la superficie articular medial.'},
+ {id:'post',t:'Borde posterior del platillo medial',h:'El borde posterior de la misma superficie. Con estos dos y el eje sale el slope.'}];
+const SAGOPTS=[
+ {id:'patInf',g:'Altura rotuliana',t:'Polo inferior de la superficie articular rotuliana',h:'Opcional. Para el índice de Caton-Deschamps.'},
+ {id:'patSup',t:'Polo superior de la superficie articular rotuliana',h:'Opcional. Da la longitud articular de la rótula.'},
+ {id:'tibCorner',t:'Esquina anterosuperior del platillo',h:'Opcional. Cierra el índice de Caton-Deschamps.'},
+ {id:'sHinge',g:'Cuña anterior de cierre',t:'Bisagra posterior',h:'Opcional. Final del corte en la cortical posterior.'},
+ {id:'sEntry',t:'Córtex anterior, inicio del corte',h:'Opcional. Define el largo del corte para la altura de la cuña.'}];
+const SAGALL=SAGSTEPS.concat(SAGOPTS);
+let MODE='cor',sagAdded=false;
+const VIEW={cor:{},sag:{}};
+const SAGP={};
+let reviewing=false,skipped={};
+/* ---------- identificación y envío ---------- */
+const APPVER='1.0';
+const K_URL='kop.endpoint',K_OBS='kop.obs';
+let CASEID=null,SYNC={e:'local',m:''};
+function ls(k,v){try{return v===undefined?localStorage.getItem(k):(v===null?localStorage.removeItem(k):localStorage.setItem(k,v));}catch(e){return null;}}
+function uuid(){
+ try{if(window.crypto&&crypto.randomUUID)return crypto.randomUUID();}catch(e){}
+ return 'c-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);}
+function caseId(){if(!CASEID)CASEID=uuid();return CASEID;}
+function nuevoCaso(){CASEID=null;SYNC={e:'local',m:''};}
+function endpoint(){return ls(K_URL)||'';}
+
+function n2(v){return (v===null||v===undefined||!isFinite(v))?'':Math.round(v*100)/100;}
+function filaDatos(){
+ const M=measure();if(!M)return null;
+ const pl=(APPMODE>=3&&M.plan&&M.plan.alphaUsed!==undefined)?M.plan:null;
+ const S=M.S,pts={};
+ for(const k in S){const v=S[k];if(!v)continue;
+  if(Array.isArray(v))pts[k]=v.map(p=>[Math.round(p.x*10)/10,Math.round(p.y*10)/10]);
+  else if(typeof v.x==='number')pts[k]=[Math.round(v.x*10)/10,Math.round(v.y*10)/10];}
+ pts._puntoRodilla=M.kcUsed;
+ pts._mmPorPx=M.mm?Math.round(M.mm*100000)/100000:null;
+ const hc=M.hinge,hf=M.hingeF;
+ return {
+  id:caseId(),
+  fecha:new Date().toISOString().slice(0,10),
+  seudonimo:(($('#caseAlias')||{}).value||'').trim(),
+  observador:(($('#caseObs')||{}).value||'').trim(),
+  lado:side==='D'?'derecha':'izquierda',
+  modo:APPMODE,
+  version:APPVER,
+  mLDFA:n2(M.mLDFA),mMPTA:n2(M.mMPTA),JLCA:n2(M.JLCA),HKA:n2(M.HKA),
+  MAD:M.mm?n2(M.MAD*M.mm*(M.MADmedial?-1:1)):'',
+  JLO:n2(M.jlo),WBL:n2(M.wbl),
+  anchoPlatilloMm:M.mm?n2(M.platW*M.mm):'',
+  tecnica:(APPMODE>=2&&OST&&TECH[OST])?TECH[OST].t:'',
+  rutaAkuma:(APPMODE>=2&&M.akuma)?(M.akuma.valid?M.akuma.route:'no aplica: '+(M.akuma.block||'')):'',
+  objetivo:pl?(pl.mode+' = '+pl.val):'',
+  correccionGrados:pl?n2(pl.alphaUsed):'',
+  cunaMm:(pl&&pl.gapMm!==undefined)?n2(pl.gapMm):'',
+  largoCorteMm:(pl&&pl.Lmm!==undefined)?n2(pl.Lmm):'',
+  puenteOseoMm:hc&&hc.toCortexMm!==undefined?n2(hc.toCortexMm):(hf&&hf.toCortex!==undefined?n2(hf.toCortex):''),
+  alturaBisagraMm:hc&&hc.toJointMm!==undefined?n2(hc.toJointMm):(hf&&hf.vsRef!==undefined?n2(hf.vsRef):''),
+  notas:'',
+  puntos:JSON.stringify(pts)};}
+
+async function enviar(){
+ const u=endpoint();
+ const f=filaDatos();
+ if(!f){SYNC={e:'error',m:'Faltan los 11 puntos.'};renderSync();return false;}
+ if(!f.seudonimo){SYNC={e:'error',m:'Pon un seudónimo antes de guardar.'};renderSync();return false;}
+ if(!u){SYNC={e:'local',m:'Sin planilla configurada: el caso solo quedó en este navegador.'};renderSync();return false;}
+ SYNC={e:'enviando',m:''};renderSync();
+ try{
+  const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(f)});
+  const t=await r.text();
+  let j=null;try{j=JSON.parse(t);}catch(e){}
+  if(j&&j.ok){SYNC={e:'ok',m:(j.accion==='actualizado'?'Fila actualizada':'Fila agregada')+' a las '+new Date().toLocaleTimeString().slice(0,5)};}
+  else SYNC={e:'pendiente',m:(j&&j.error)?j.error:'Respuesta inesperada de la planilla.'};
+ }catch(err){
+  SYNC={e:'pendiente',m:'No se pudo conectar. El caso está guardado aquí; vuelve a intentarlo cuando haya red.'};}
+ renderSync();return SYNC.e==='ok';}
+
+function renderSyncSafe(){try{renderSync();}catch(e){}}
+function renderSync(){
+ const el=$('#syncLine');if(!el)return;
+ const u=endpoint(),M=measure();
+ const col={local:'var(--mu)',enviando:'var(--mu)',ok:'var(--ac)',pendiente:'var(--wn)',error:'var(--dg)'}[SYNC.e]||'var(--mu)';
+ const txt={local:u?'Listo para enviar':'Sin planilla configurada',enviando:'Enviando...',
+   ok:'Sincronizado',pendiente:'Pendiente de envío',error:'Revisa'}[SYNC.e];
+ let h='<div class="row" style="align-items:center;gap:8px">'+
+  '<button class="btn pri sm" id="btnSend"'+(M?'':' disabled')+' style="flex:1">'+(u?'Guardar en la planilla':'Guardar caso')+'</button>'+
+  '<button class="btn sm" id="btnNew">Caso nuevo</button></div>'+
+  '<div style="font-size:12px;color:'+col+';margin-top:6px">'+txt+(SYNC.m?'. '+SYNC.m:'')+'</div>';
+ h+='<div style="margin-top:7px"><a href="#" id="cfgToggle" style="color:var(--mu);font-size:12px">'+(u?'Cambiar planilla':'Configurar planilla')+'</a></div>'+
+  '<div id="cfgBox" style="display:none;margin-top:7px">'+
+  '<label class="fld">URL del receptor<input id="cfgUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec" value="'+(u||'').replace(/"/g,'&quot;')+'" autocomplete="off"></label>'+
+  '<div class="row" style="margin-top:6px"><button class="btn sm" id="cfgSave">Guardar URL</button><button class="btn sm" id="cfgTest">Probar</button></div>'+
+  '<div class="note">Esta URL permite escribir en tu planilla. No la compartas con quien no deba aportar datos.</div></div>';
+ el.innerHTML=h;
+ const bs=$('#btnSend');
+ if(bs)bs.onclick=async()=>{
+  try{if(window.doSaveCaseQuiet)doSaveCaseQuiet();}catch(e){}
+  await enviar();};
+ const bn=$('#btnNew');if(bn)bn.onclick=()=>{nuevoCaso();const a=$('#caseAlias');if(a)a.value='';$('#clear').click();};
+ const ct=$('#cfgToggle');
+ if(ct)ct.onclick=e=>{e.preventDefault();const b=$('#cfgBox');b.style.display=b.style.display==='none'?'block':'none';};
+ const cs=$('#cfgSave');
+ if(cs)cs.onclick=()=>{const v=($('#cfgUrl').value||'').trim();
+  if(v&&!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)){
+   SYNC={e:'error',m:'Esa URL no tiene la forma de un receptor de Apps Script.'};renderSync();return;}
+  ls(K_URL,v||null);SYNC={e:'local',m:v?'Planilla configurada.':'Planilla quitada.'};renderSync();};
+ const cte=$('#cfgTest');
+ if(cte)cte.onclick=async()=>{const v=($('#cfgUrl').value||'').trim();if(!v)return;
+  SYNC={e:'enviando',m:'probando'};renderSync();
+  try{const r=await fetch(v);const j=JSON.parse(await r.text());
+   SYNC=j&&j.ok?{e:'ok',m:'Receptor responde, '+j.filas+' fila(s) en la planilla.'}:{e:'error',m:'Respondió pero no como receptor.'};}
+  catch(e){SYNC={e:'error',m:'No respondió.'};}
+  renderSync();};}
+
+/* ---------- modo de trabajo ---------- */
+const MODOS=[
+ {n:1,t:'Solo mediciones',s:'Los 11 puntos y los ángulos. Rápido, sin decisión ni planificación.'},
+ {n:2,t:'Mediciones y qué osteotomía',s:'Añade el algoritmo y la propuesta de técnica.'},
+ {n:3,t:'Todo, hasta planificar',s:'Añade bisagra, cuña, simulación e informe.'}];
+let APPMODE=3;
+try{const v=parseInt(localStorage.getItem('kop.modo'),10);if(v>=1&&v<=3)APPMODE=v;}catch(e){}
+function setModo(n){
+ if(!(n>=1&&n<=3))return;
+ APPMODE=n;
+ try{localStorage.setItem('kop.modo',String(n));}catch(e){}
+ if(n<3){OST=null;skipped={};}
+ reviewing=false;
+ renderModos();renderAll();}
+function renderModos(){
+ const el=$('#modeSel3');if(!el)return;
+ el.innerHTML=MODOS.map(m=>'<button data-n="'+m.n+'"'+(APPMODE===m.n?' class="on"':'')+
+  '><span class="mt">'+m.n+'. '+m.t+'</span><span class="ms">'+m.s+'</span></button>').join('');
+ el.querySelectorAll('button').forEach(b=>b.onclick=()=>setModo(+b.dataset.n));
+ const h=$('#modeHint');
+ if(h)h.textContent=APPMODE===1?'Puedes subir de modo en cualquier momento sin volver a marcar nada.'
+      :(APPMODE===2?'La planificación queda fuera; súbete al modo 3 cuando la necesites.':'');}
+
+const CORTSETS={latCortex:'latCx',medCortex:'medCx',femLatCortex:'fLatCx',femMedCortex:'fMedCx'};
+function cortexFit(M,which){
+ const S=M.S;
+ if(which==='tibLat')return cortFit(S.latCx,M.spines,M.talus);
+ if(which==='tibMed')return cortFit(S.medCx,M.spines,M.talus);
+ if(which==='femLat')return cortFit(S.fLatCx,M.hip,M.notch);
+ if(which==='femMed')return cortFit(S.fMedCx,M.hip,M.notch);
+ return null;}
+function stage(){
+ if(MODE!=='cor')return 1;
+ if(!STEPS.every(x=>P[x.id]))return 1;
+ if(APPMODE<2)return 1;
+ if(APPMODE<3)return 2;
+ return OST?3:2;}
+function OPTD(id,g){const o=OPTS.find(x=>x.id===id);return o?Object.assign({},o,{g:g||undefined}):null;}
+function planSteps(){
+ const T=tech(),out=[];
+ if(!(DCM&&DCM.mmPerPx)){out.push(OPTD('cal1','Calibración'));out.push(OPTD('cal2'));}
+ if(T.bone==='femur'){
+  out.push(OPTD(T.med?'adductor':'latInflex','Reparo de la bisagra'));
+  out.push(OPTD(T.med?'femMedCortex':'femLatCortex','Filos del hueso'));
+  out.push(OPTD(T.med?'femLatCortex':'femMedCortex'));
+ }else{
+  out.push(OPTD('fibula','Reparo de la bisagra'));
+  out.push(OPTD('latCortex','Filos del hueso'));
+  out.push(OPTD('medCortex'));}
+ const hg=OPTD('hinge','Trazado del corte'),en=OPTD('entry');
+ const sideH=T.med?'medial':'lateral',sideE=T.med?'lateral':'medial';
+ hg.t='Bisagra '+sideH+(T.bone==='femur'?' del fémur':' de la tibia');
+ en.t='Entrada '+sideE+' del corte';
+ out.push(hg);out.push(en);
+ return out.filter(Boolean);}
+function planOptional(id){return id==='fibula'||!!CORTSETS[id]||id==='cal1'||id==='cal2';}
+function renderStageBar(){
+ const el=$('#stageBar');if(!el)return;
+ if(MODE!=='cor'){el.style.display='none';return;}
+ el.style.display='flex';
+ const st=stage(),n=['Medir','Decidir','Planificar'].slice(0,APPMODE);
+ if(APPMODE<2){el.innerHTML='';el.style.display='none';return;}
+ el.innerHTML=n.map((t,i)=>'<div class="sg'+(st===i+1?' on':(st>i+1?' ok':''))+'" data-s="'+(i+1)+'"'+
+  (st>i+1?' style="cursor:pointer"':'')+'>'+(i+1)+'. '+t+'</div>').join('');
+ el.querySelectorAll('.sg').forEach(d=>{const k=+d.dataset.s;if(k>=st)return;
+  d.onclick=()=>{reviewing=false;
+   if(k===1){curId=STEPS[0].id;}
+   else{OST=null;}
+   renderAll();};});}
+function autoPlan(){
+ if(MODE!=='cor'||stage()!==3)return false;
+ const M=measure();if(!M)return false;
+ let did=false;
+ if(!P.hinge){const sg=isDFO()?suggestHingeDFO(M):suggestHinge(M);
+  if(sg&&sg.p){P.hinge={x:sg.p.x,y:sg.p.y};P.hingeAuto=1;did=true;}}
+ if(P.hinge&&!P.entry){const M2=measure();const e=suggestEntry(M2);
+  if(e){P.entry={x:e.x,y:e.y};P.entryAuto=1;did=true;}}
+ return did;}
+function refreshAuto(){
+ /* si la bisagra y la entrada las puso el programa, se recalculan cuando cambia
+    un reparo del que dependen; si las moviste tú, se respetan */
+ if(MODE!=='cor'||stage()!==3)return;
+ if(P.hingeAuto){delete P.hinge;delete P.hingeAuto;}
+ if(P.entryAuto){delete P.entry;delete P.entryAuto;}
+ autoPlan();}
+function nextPlanStep(){
+ const L=planSteps();
+ const f=L.find(x=>!P[x.id]&&!skipped[x.id]);
+ return f?f.id:'hinge';}
+function stepsNow(){return MODE==='cor'?STEPS:SAGSTEPS;}
+function optsNow(){return MODE==='cor'?OPTS:SAGOPTS;}
+function allNow(){return MODE==='cor'?ALL:SAGALL;}
+
+const SETS={D:{},I:{}};
+let img=null,P=SETS.D,step=0,side='D',sc=1,ox=0,oy=0,drag=null,moved=0,mouse=null,showOpt=false;
+let simOn=false;
+let DCM=null,wlC=0,wlW=1,wlInv=false,wlDrag=null,wlPending=false;
+const cv=$('#cv'),ctx=cv.getContext('2d'),lcv=$('#lcv'),lctx=lcv.getContext('2d');
+
+function nextStep(){const L=stepsNow();for(let i=0;i<L.length;i++)if(!P[L[i].id])return i;return -1;}
+function fit(){if(!img)return;const w=cv.clientWidth,h=cv.clientHeight;
+ sc=Math.min(w/img.width,h/img.height)*0.96;ox=(w-img.width*sc)/2;oy=(h-img.height*sc)/2;}
+function toImg(sx,sy){return{x:(sx-ox)/sc,y:(sy-oy)/sc};}
+function toScr(p){return{x:p.x*sc+ox,y:p.y*sc+oy};}
+function resize(){const r=cv.getBoundingClientRect();cv.width=r.width*devicePixelRatio;cv.height=r.height*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);draw();}
+addEventListener('resize',resize);
+
+const CLR={ax:'#3ddc97',wbl:'#5aa9ff',fem:'#ef6a5a',tib:'#f0b429',pl:'#ffffff',tgt:'#c08cff'};
+function lineThrough(a,b,ext){const u=V.unit(V.sub(b,a));return[V.sub(a,V.mul(u,ext)),V.add(b,V.mul(u,ext))];}
+function seg(a,b,col,w,dash){const A=toScr(a),B=toScr(b);ctx.save();ctx.strokeStyle=col;ctx.lineWidth=w||1.6;
+ if(dash)ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y);ctx.stroke();ctx.restore();}
+
+function cutLine(M){
+ const S=M.S;if(!S.hinge||!S.entry)return null;
+ const u=V.unit(V.sub(S.entry,S.hinge));
+ const big=Math.max(img.width,img.height)*2;
+ return[V.sub(S.hinge,V.mul(u,big)),V.add(S.hinge,V.mul(u,big)),u];}
+
+function bandBackdrop(band){
+ /* color de fondo de la placa justo por fuera de la banda, para que el hueco
+    que deja el fragmento no quede como un rectángulo negro */
+ try{
+  const c=band.map(toScr);
+  let cx=0,cy=0;for(const q of c){cx+=q.x;cy+=q.y;}cx/=c.length;cy/=c.length;
+  const probes=[];
+  for(const q of c)for(const k of [1.10,1.22]){
+   const x=Math.round(cx+(q.x-cx)*k),y=Math.round(cy+(q.y-cy)*k);
+   if(x>=0&&y>=0&&x<cv.width&&y<cv.height)probes.push([x,y]);}
+  const vals=[];
+  for(const [x,y] of probes){
+   const d=ctx.getImageData(x,y,1,1).data;
+   if(d[3]>0)vals.push(d[0]*0.299+d[1]*0.587+d[2]*0.114);}
+  if(!vals.length)return '#0b0d10';
+  vals.sort((a,b)=>a-b);
+  const g=Math.round(vals[Math.floor(vals.length/2)]);
+  return 'rgb('+g+','+g+','+g+')';
+ }catch(e){return '#0b0d10';}}
+
+function convexHull(ps){
+ const p=ps.slice().sort((a,b)=>a.x-b.x||a.y-b.y);
+ if(p.length<3)return p;
+ const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);
+ const lo=[],up=[];
+ for(const q of p){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q);}
+ for(let i=p.length-1;i>=0;i--){const q=p[i];
+  while(up.length>=2&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q);}
+ lo.pop();up.pop();return lo.concat(up);}
+
+function taperBand(a,b,u,n,wA,wB){
+ const p0=a,p1=b;
+ return[V.add(p0,V.mul(n,wA)),V.add(p1,V.mul(n,wB)),V.sub(p1,V.mul(n,wB)),V.sub(p0,V.mul(n,wA))];}
+function distalBand(M){
+ /* todo lo que queda por debajo del corte: fémur distal, rodilla y pierna */
+ const H=M.S.hinge||M.notch;
+ const u=V.unit(V.sub(M.talus,M.hip)),n={x:-u.y,y:u.x};
+ const p0=V.sub(H,V.mul(u,M.platW*0.6));
+ const p1=V.add(M.talus,V.mul(u,M.platW*0.35));
+ return taperBand(p0,p1,u,n,M.platW*0.95,M.platW*0.6);}
+function limbBand(M){
+ const u=V.unit(V.sub(M.talus,M.spines)),n={x:-u.y,y:u.x};
+ const p0=V.sub(M.spines,V.mul(u,M.platW*0.4));
+ const p1=V.add(M.talus,V.mul(u,M.platW*0.35));
+ return taperBand(p0,p1,u,n,M.platW*0.9,M.platW*0.6);}
+
+function wedgeGeom(M){
+ const S=M.S,pl=M.plan;
+ if(!pl||!S.hinge||!S.entry||!pl.alphaUsed)return null;
+ const fem=!!pl.newHip;
+ /* gira el fragmento distal, también en la DFO */
+ const rotAng=fem?-pl.sign*pl.alphaUsed:pl.sign*pl.alphaUsed;
+ const op=rot(S.entry,S.hinge,rotAng);
+ const open=(TECH[pl.ost]||TECH.hto).open;
+ const L=V.len(V.sub(S.entry,S.hinge));
+ const dir2=V.unit(V.sub(op,S.hinge));
+ /* para la cuña de cierre el segundo trazo tiene que morir en la cortical,
+    no en el arco: si no, el dibujo se sale del hueso */
+ let opBone=V.add(S.hinge,V.mul(dir2,L));
+ const c=firstCortexOut(S.hinge,dir2,Math.round(L*1.7),M.mm?2/M.mm:8)||outerCortex(S.hinge,dir2,Math.round(L*1.7));
+ if(c){const L2=V.len(V.sub(c,S.hinge));
+  if(L2>L*0.45&&L2<L*1.4)opBone=V.add(S.hinge,V.mul(dir2,L2));}
+ return{h:S.hinge,e:S.entry,op,opBone,open,rotAng,L,
+        gapMm:pl.gapMm,gapPx:pl.gapPx,medU:M.medU};}
+
+function wedgeLabel(g){
+ return (g.gapMm!==undefined?g.gapMm.toFixed(1).replace('.',',')+' mm'
+                            :(g.gapPx!==undefined?g.gapPx.toFixed(1).replace('.',',')+' px':''))
+        +(g.open?' de apertura':' a resecar');}
+
+function drawWedge(M,sim){
+ const g=wedgeGeom(M);if(!g)return;
+ const COL=g.open?'#3ddc97':'#f07a5c';
+ let anchor;
+ if(sim){
+  /* el fragmento ya está movido: basta con las dos caras del corte */
+  seg(g.h,g.e,'#ffffff',1.5);
+  seg(g.h,g.op,'#ffffff',1.3,[4,3]);
+  anchor=V.mid(g.e,g.op);
+ }else if(g.open){
+  /* apertura: una sola línea de corte y la apertura como una cota, no como
+     un triángulo que sobresale del hueso */
+  seg(g.h,g.e,'#ffffff',1.6);
+  const q1=toScr(g.e),q2=toScr(g.op);
+  const ux=q2.x-q1.x,uy=q2.y-q1.y,ln=Math.hypot(ux,uy)||1;
+  const tx=-uy/ln*5,ty=ux/ln*5;
+  ctx.save();ctx.strokeStyle=COL;ctx.lineWidth=1.8;
+  ctx.beginPath();ctx.moveTo(q1.x,q1.y);ctx.lineTo(q2.x,q2.y);
+  ctx.moveTo(q1.x+tx,q1.y+ty);ctx.lineTo(q1.x-tx,q1.y-ty);
+  ctx.moveTo(q2.x+tx,q2.y+ty);ctx.lineTo(q2.x-tx,q2.y-ty);
+  ctx.stroke();ctx.restore();
+  anchor=V.mid(g.e,g.op);
+ }else{
+  /* cierre: los dos trazos del corte, ambos dentro del hueso */
+  const q=[g.h,g.e,g.opBone].map(toScr);
+  ctx.save();
+  ctx.beginPath();ctx.moveTo(q[0].x,q[0].y);ctx.lineTo(q[1].x,q[1].y);ctx.lineTo(q[2].x,q[2].y);ctx.closePath();
+  ctx.fillStyle='rgba(240,122,92,.30)';ctx.fill();
+  ctx.strokeStyle=COL;ctx.lineWidth=1.3;ctx.stroke();ctx.restore();
+  seg(g.h,g.e,'#ffffff',1.6);
+  seg(g.h,g.opBone,'#ffffff',1.5);
+  anchor=V.mid(g.e,g.opBone);}
+ const hq=toScr(g.h);
+ ctx.save();ctx.strokeStyle='#ffffff';ctx.lineWidth=1.6;
+ ctx.beginPath();ctx.arc(hq.x,hq.y,4,0,7);ctx.stroke();ctx.restore();
+ const txt=wedgeLabel(g);
+ if(txt){const t=toScr(anchor);
+  ctx.save();ctx.font='600 12px ui-sans-serif,system-ui,sans-serif';
+  const w=ctx.measureText(txt).width;
+  const dx=V.dot(V.sub(g.e,g.h),g.medU)>0?12:-(w+22);
+  ctx.fillStyle='rgba(8,10,13,.82)';ctx.fillRect(t.x+dx,t.y-10,w+10,20);
+  ctx.fillStyle=COL;ctx.fillText(txt,t.x+dx+5,t.y+4);
+  ctx.restore();}}
+
+function drawSim(M){
+ const S=M.S,pl=M.plan;
+ if(!pl||!pl.alphaUsed||!S.hinge||!S.entry)return false;
+ const cl=cutLine(M);if(!cl)return false;
+ const u=cl[2],n={x:-u.y,y:u.x};
+ const fem=!!pl.newHip;
+ /* en ambos casos gira el fragmento distal: en la DFO el cirujano sostiene la diáfisis
+    y mueve los cóndilos, que es además lo que se ve bien en la imagen */
+ const rotAng=fem?-pl.sign*pl.alphaUsed:pl.sign*pl.alphaUsed;
+ const distalSign=Math.sign(V.dot(V.sub(M.talus,S.hinge),n))||1;
+ const nn=V.mul(n,distalSign);
+ const big=Math.max(img.width,img.height)*3;
+ const A=V.sub(S.hinge,V.mul(u,big)),B=V.add(S.hinge,V.mul(u,big));
+ const half=[A,B,V.add(B,V.mul(nn,big)),V.add(A,V.mul(nn,big))];
+ const halfR=convexHull(half.concat([A,B].map(q=>rot(q,S.hinge,rotAng))));
+ const band0=fem?distalBand(M):limbBand(M);
+ /* la banda tiene que cubrir la posición original y la rotada, si no el fragmento
+    sale recortado justo donde más se desplaza */
+ const band=convexHull(band0.concat(band0.map(q=>rot(q,S.hinge,rotAng))));
+ const poly=pts=>{const q=pts.map(toScr);ctx.beginPath();ctx.moveTo(q[0].x,q[0].y);
+  for(let i=1;i<q.length;i++)ctx.lineTo(q[i].x,q[i].y);ctx.closePath();};
+ ctx.save();
+ poly(band);ctx.clip();
+ poly(halfR);ctx.clip();
+ const h=toScr(S.hinge);
+ ctx.fillStyle=bandBackdrop(band);ctx.fillRect(0,0,cv.clientWidth,cv.clientHeight);
+ ctx.translate(h.x,h.y);ctx.rotate(rotAng/DEG);ctx.translate(-h.x,-h.y);
+ ctx.imageSmoothingEnabled=sc<1.05;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(img,ox,oy,img.width*sc,img.height*sc);
+ ctx.restore();
+ drawWedge(M,true);
+ return true;}
+
+function draw(){const w=cv.clientWidth,h=cv.clientHeight;ctx.clearRect(0,0,w,h);
+ if(!img)return;
+ ctx.imageSmoothingEnabled=sc<1.05;ctx.imageSmoothingQuality='high';
+ ctx.drawImage(img,ox,oy,img.width*sc,img.height*sc);
+ const z=$('#zPct');if(z)z.textContent=(sc*100).toFixed(0)+' %';
+ if(MODE==='sag'){drawSag();for(const st of allNow()){const p=P[st.id];if(!p)continue;drawCross(p,(allNow()[curIndex()]||{}).id===st.id);}
+  if(mouse&&img&&curIndex()>=0)drawLoupe();return;}
+ const M=measure();
+ let simmed=false;
+ if(simOn&&M)simmed=drawSim(M);
+ if(M){
+  if(simmed&&M.plan&&M.plan.newHip){
+   seg(M.hip,rot(M.talus,P.hinge,-M.plan.sign*M.plan.alphaUsed),CLR.tgt,1.8);
+  }else if(simmed&&M.plan&&M.plan.newTalus){
+   seg(M.hip,M.plan.newTalus,CLR.tgt,1.8);
+  }else{
+   seg(...lineThrough(M.hip,M.notch,12),CLR.ax,1.6);
+   seg(...lineThrough(M.spines,M.talus,12),CLR.ax,1.6);
+   seg(M.hip,M.talus,CLR.wbl,1.4,[7,6]);
+   seg(...lineThrough(M.femMed,M.femLat,22),CLR.fem,1.6);
+   seg(...lineThrough(M.tibMed,M.tibLat,22),CLR.tib,1.6);
+   if(M.kcUsed==='plateau'){const q=toScr(M.spines);
+    ctx.save();ctx.strokeStyle='#f0b429';ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.arc(q.x,q.y,7,0,7);ctx.moveTo(q.x-4,q.y);ctx.lineTo(q.x+4,q.y);
+    ctx.moveTo(q.x,q.y-4);ctx.lineTo(q.x,q.y+4);ctx.stroke();
+    ctx.fillStyle='#f0b429';ctx.font='500 11px ui-sans-serif,system-ui,sans-serif';
+    ctx.fillText('centro del platillo',q.x+11,q.y-7);ctx.restore();}
+   if(M.widthOwn){seg(M.wMed,M.wLat,'#5aa9ff',1.6);
+    for(const q of [M.wMed,M.wLat]){const t=toScr(q),nn=V.unit(V.sub(M.wLat,M.wMed));
+     ctx.save();ctx.strokeStyle='#5aa9ff';ctx.lineWidth=1.6;ctx.beginPath();
+     ctx.moveTo(t.x+nn.y*7,t.y-nn.x*7);ctx.lineTo(t.x-nn.y*7,t.y+nn.x*7);ctx.stroke();ctx.restore();}}
+   const c=toScr(M.hip);ctx.save();ctx.strokeStyle=CLR.ax;ctx.lineWidth=1.1;ctx.setLineDash([4,4]);
+   ctx.beginPath();ctx.arc(c.x,c.y,M.hipR*sc,0,7);ctx.stroke();ctx.restore();
+   if(M.plan&&M.plan.target){const t=toScr(M.plan.target);
+    ctx.save();ctx.strokeStyle=CLR.tgt;ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.arc(t.x,t.y,4.5,0,7);ctx.stroke();ctx.restore();}
+   if(M.plan&&M.plan.newHip){seg(M.plan.newHip,M.talus,CLR.tgt,1.5,[5,4]);
+    if(P.hinge){seg(P.hinge,M.hip,CLR.tgt,1.2);seg(P.hinge,M.plan.newHip,CLR.tgt,1.2);}}
+   if(M.plan&&M.plan.newTalus){seg(M.hip,M.plan.newTalus,CLR.tgt,1.5,[5,4]);
+    if(P.hinge){seg(P.hinge,M.talus,CLR.tgt,1.2);seg(P.hinge,M.plan.newTalus,CLR.tgt,1.2);}}
+   if(P.hinge&&P.entry)drawWedge(M,false);
+   if(!isDFO()&&(curId==='hinge'||P.hinge))drawHingeGuide(M);
+   if(!isDFO()&&curId==='hinge'&&!P.hinge)drawSuggestedHinge(M);
+   if(isDFO()&&(curId==='hinge'||P.hinge))drawDFOZone(M);
+   if(isDFO()&&curId==='hinge'&&!P.hinge)drawSuggestedHingeDFO(M);
+   if(!isDFO()&&(curId==='hinge'||curId==='entry'||P.hinge)){const lc=autoLatCortex(M);
+    if(lc){
+     const q=toScr(lc.p);ctx.save();
+     ctx.strokeStyle=lc.src==='line'?'rgba(90,169,255,.95)':(lc.src==='user'?'rgba(240,180,41,.95)':(lc.src==='detect'?'rgba(90,169,255,.95)':'rgba(150,160,175,.9)'));
+     ctx.lineWidth=1.8;if(lc.src==='geom')ctx.setLineDash([3,3]);
+     ctx.beginPath();ctx.moveTo(q.x,q.y-9);ctx.lineTo(q.x,q.y+9);ctx.stroke();ctx.restore();}}
+   for(const w of (isDFO()?['femLat','femMed']:['tibLat','tibMed'])){
+    const ft=cortexFit(M,w);if(!ft)continue;
+    const poly=cortPoly(ft,M.platW*0.25).map(toScr);
+    ctx.save();ctx.strokeStyle='rgba(90,169,255,.85)';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(poly[0].x,poly[0].y);
+    for(let i=1;i<poly.length;i++)ctx.lineTo(poly[i].x,poly[i].y);
+    ctx.stroke();ctx.restore();
+    for(const q of ft.pts)drawDot(q,'#5aa9ff');}
+   if(!isDFO()&&curId==='entry')for(const tk of medialEntryTicks(M)){
+    const q=toScr(tk.p);ctx.save();ctx.strokeStyle='rgba(61,220,151,.9)';ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.moveTo(q.x-9,q.y);ctx.lineTo(q.x+9,q.y);ctx.stroke();
+    ctx.fillStyle='rgba(230,235,240,.9)';ctx.font='11px ui-sans-serif,system-ui,sans-serif';
+    ctx.fillText(String(tk.cm).replace('.',',')+' cm',q.x-44,q.y+4);ctx.restore();}
+   if(P.fibula&&!isDFO()){const f=toScr(P.fibula);ctx.save();ctx.strokeStyle='rgba(240,180,41,.75)';
+    ctx.lineWidth=1;ctx.setLineDash([5,5]);ctx.beginPath();
+    ctx.moveTo(f.x-70,f.y);ctx.lineTo(f.x+70,f.y);ctx.stroke();ctx.restore();}
+  }
+ }
+ if(!simmed)for(const s of allNow()){const p=P[s.id];if(!p)continue;drawCross(p,(allNow()[curIndex()]||{}).id===s.id);}
+ if(!simmed&&P.femX)for(const p of P.femX)drawDot(p,CLR.fem);
+ if(!simmed&&P.tibX)for(const p of P.tibX)drawDot(p,CLR.tib);
+ if(mouse&&img&&curIndex()>=0&&!simOn)drawLoupe();
+ if(window.updateHud)updateHud();
+}
+function drawCross(p,isCur){const q=toScr(p);
+ ctx.save();ctx.strokeStyle=isCur?'#ffffff':CLR.pl;ctx.lineWidth=1.6;ctx.globalAlpha=isCur?1:.92;
+ ctx.beginPath();ctx.moveTo(q.x-6,q.y);ctx.lineTo(q.x+6,q.y);ctx.moveTo(q.x,q.y-6);ctx.lineTo(q.x,q.y+6);ctx.stroke();
+ ctx.beginPath();ctx.arc(q.x,q.y,3.2,0,7);ctx.stroke();ctx.restore();}
+function drawDot(p,col){const q=toScr(p);ctx.save();ctx.fillStyle=col;ctx.globalAlpha=.9;
+ ctx.beginPath();ctx.arc(q.x,q.y,2.6,0,7);ctx.fill();ctx.restore();}
+
+function drawLoupe(){const L=$('#loupe'),S=210,REL=4;
+ L.style.display='block';const st=$('#stage').getBoundingClientRect();
+ let lx=mouse.sx+24,ly=mouse.sy+24;if(lx+S>st.width)lx=mouse.sx-S-24;if(ly+S>st.height)ly=mouse.sy-S-24;
+ if(lx<0)lx=4;if(ly<0)ly=4;
+ L.style.left=lx+'px';L.style.top=ly+'px';
+ const ip=toImg(mouse.sx,mouse.sy);
+ const eff=Math.max(sc*REL,2);
+ let span=S/eff;
+ span=Math.max(12,Math.min(span,Math.max(img.width,img.height)));
+ lctx.fillStyle='#000';lctx.fillRect(0,0,S,S);
+ lctx.imageSmoothingEnabled=(S/span)<2.2;lctx.imageSmoothingQuality='high';
+ lctx.drawImage(img,ip.x-span/2,ip.y-span/2,span,span,0,0,S,S);
+ lctx.strokeStyle='rgba(61,220,151,.95)';lctx.lineWidth=1;
+ const c=S/2;
+ lctx.beginPath();lctx.moveTo(c,c-30);lctx.lineTo(c,c-7);lctx.moveTo(c,c+7);lctx.lineTo(c,c+30);
+ lctx.moveTo(c-30,c);lctx.lineTo(c-7,c);lctx.moveTo(c+7,c);lctx.lineTo(c+30,c);lctx.stroke();
+ lctx.beginPath();lctx.arc(c,c,2.2,0,7);lctx.stroke();
+ lctx.fillStyle='rgba(230,235,240,.75)';lctx.font='11px ui-sans-serif,system-ui,sans-serif';
+ lctx.fillText((S/span).toFixed(1)+'×',8,S-8);}
+
+function curIndex(){return allNow().findIndex(s=>s.id===curId);}
+let curId=STEPS[0].id;
+
+function fitLine(a,b,extra){
+ const pts=[a,b].concat(extra||[]);
+ if(pts.length<3)return{a,b};
+ let sx=0,sy=0;for(const p of pts){sx+=p.x;sy+=p.y;}
+ const mx=sx/pts.length,my=sy/pts.length;
+ let sxx=0,sxy=0,syy=0;
+ for(const p of pts){const dx=p.x-mx,dy=p.y-my;sxx+=dx*dx;sxy+=dx*dy;syy+=dy*dy;}
+ const th=0.5*Math.atan2(2*sxy,sxx-syy);
+ const u={x:Math.cos(th),y:Math.sin(th)};
+ const sign=V.dot(V.sub(b,a),u)>=0?1:-1;
+ const dir=V.mul(u,sign);
+ const ta=V.dot(V.sub(a,{x:mx,y:my}),dir),tb=V.dot(V.sub(b,{x:mx,y:my}),dir);
+ return{a:V.add({x:mx,y:my},V.mul(dir,ta)),b:V.add({x:mx,y:my},V.mul(dir,tb))};}
+
+function measure(S){
+ S=S||P;
+ const need=['h1','h2','h3','notch','femMed','femLat','spines','tibMed','tibLat','talMed','talLat'];
+ if(need.some(k=>!S[k]))return null;
+ const hc=circle3(S.h1,S.h2,S.h3);if(!hc)return null;
+ const hip={x:hc.x,y:hc.y},hipR=hc.r;
+ const talus=V.mid(S.talMed,S.talLat),notch=S.notch;
+ const kcMode=(($('#kneeCtr')||{}).value)||'spines';
+ const kcPlateau=(S.widMed&&S.widLat)?V.mid(S.widMed,S.widLat):null;
+ const kcUsed=(kcMode==='plateau'&&kcPlateau)?'plateau':'spines';
+ const spines=kcUsed==='plateau'?kcPlateau:S.spines;
+ const fl=fitLine(S.femMed,S.femLat,S.femX),tl=fitLine(S.tibMed,S.tibLat,S.tibX);
+ const femMed=fl.a,femLat=fl.b,tibMed=tl.a,tibLat=tl.b;
+ const medU=V.unit(V.sub(tibMed,tibLat));
+ const MAFp=V.sub(hip,notch),MAFd=V.sub(notch,hip),MATd=V.sub(talus,spines);
+ const femLatV=V.sub(femLat,femMed),tibMedV=V.sub(tibMed,tibLat);
+ const mLDFA=angBetween(MAFp,femLatV);
+ const mMPTA=angBetween(MATd,tibMedV);
+ let jlca=angBetween(femLatV,V.sub(tibLat,tibMed));
+ if(jlca>90)jlca=180-jlca;
+ const gapM=distToLine(femMed,tibMed,tibLat),gapL=distToLine(femLat,tibMed,tibLat);
+ const JLCA=(gapM<gapL?1:-1)*jlca;
+ const kneeC=V.mid(notch,spines);
+ const foot=footOn(kneeC,hip,talus);
+ const madSigned=V.dot(V.sub(foot,kneeC),medU);
+ const varus=madSigned>0;
+ const phi=angBetween(MAFd,MATd);
+ const HKA=varus?180-phi:180+phi;
+ const X=inter(hip,talus,tibMed,tibLat);
+ /* el ancho del platillo no es la tangente: la tangente une los puntos subcondrales
+    que definen el MPTA, el ancho va de borde óseo a borde óseo */
+ const wMed=S.widMed||tibMed,wLat=S.widLat||tibLat;
+ const widthOwn=!!(S.widMed&&S.widLat);
+ const widthV=V.sub(wLat,wMed);
+ const wbl=X?V.dot(V.sub(X,wMed),widthV)/V.dot(widthV,widthV)*100:null;
+ const platW=V.len(widthV);
+ let jlo=Math.atan2(Math.abs(tibMedV.y),Math.abs(tibMedV.x))*DEG;
+ const jloDownMedial=tibMedV.y>0;
+ let mm=null,mmSrc=null;
+ if(S.cal1&&S.cal2){const d=V.len(V.sub(S.cal2,S.cal1));const real=parseFloat($('#calmm').value);
+  if(d>1&&real>0){mm=real/d;mmSrc='marcador';}}
+ if(mm===null&&DCM&&DCM.mmPerPx){mm=DCM.mmPerPx;mmSrc='cabecera DICOM';}
+ const M={S,hip,hipR,talus,notch,spines,femMed,femLat,tibMed,tibLat,medU,
+  mLDFA,mMPTA,JLCA,HKA,varus,
+  MAD:Math.abs(madSigned),MADmedial:varus,wbl,platW,jlo,jloDownMedial,mm,mmSrc,
+  wMed,wLat,widthV,widthOwn,kcMode,kcUsed,kcPlateau,kcSpines:S.spines,
+  nExtra:(S.femX?S.femX.length:0)+(S.tibX?S.tibX.length:0),
+  aHKA:mMPTA-mLDFA,cpakJLO:mMPTA+mLDFA};
+ M.flip=V.dot(V.sub(tibMed,tibLat),V.sub(femMed,femLat))<0;
+ M.akuma=akuma(M);M.plan=plan(M);M.hinge=hingeCheck(M);M.hingeF=hingeCheckDFO(M);return M;}
+
+function hingeCheckDFO(M){
+ const S=M.S;if(!S.hinge||!isDFO()||!M.mm)return null;
+ const T=tech(),o={med:T.med};
+ const u=V.unit(V.sub(M.notch,M.hip));
+ const ref=T.med?S.adductor:S.latInflex;
+ if(ref){o.vsRef=V.dot(V.sub(S.hinge,ref),u)*M.mm;
+  o.refName=T.med?'al tubérculo aductor':'a la inflexión lateral';}
+ const outw=T.med?M.medU:V.mul(M.medU,-1);
+ const ft=cortexFit(M,T.med?'femMed':'femLat');
+ if(ft){o.toCortex=Math.abs(ft.offTo(S.hinge))*M.mm;o.cortexSrc='line';o.cortexN=(T.med?S.fMedCx:S.fLatCx).length;}
+ else{
+  const c=firstCortexOut(footOn(S.hinge,M.hip,M.notch),outw,Math.round(95/M.mm),3/M.mm)||outerCortex(footOn(S.hinge,M.hip,M.notch),outw,Math.round(95/M.mm));
+  if(c){o.toCortex=V.dot(V.sub(c,S.hinge),outw)*M.mm;o.cortexSrc='detect';}}
+ return o;}
+
+function hingeCheck(M){
+ const S=M.S;if(!S.hinge||isDFO())return null;
+ const o={};
+ const latPlateau=M.varus?M.tibLat:M.tibLat;
+ o.toJoint=distToLine(S.hinge,M.tibMed,M.tibLat);
+ if(M.mm)o.toJointMm=o.toJoint*M.mm;
+ const lc=autoLatCortex(M);
+ if(lc){o.latCortex=lc.p;o.autoCortex=lc.auto;o.cortexSrc=lc.src;o.cortexN=lc.nPts;
+  o.toCortex=lc.fit?V.dot(V.sub(S.hinge,lc.p),M.medU)>=0?Math.abs(lc.fit.offTo(S.hinge)):-Math.abs(lc.fit.offTo(S.hinge))
+                   :V.dot(V.sub(S.hinge,lc.p),M.medU);
+  if(M.mm)o.toCortexMm=o.toCortex*M.mm;}
+ if(S.fibula){
+  const along=V.unit(V.sub(M.talus,M.spines));
+  o.vsFib=V.dot(V.sub(S.hinge,S.fibula),along);
+  if(M.mm)o.vsFibMm=o.vsFib*M.mm;
+  o.cranial=o.vsFib<0;}
+ return o;}
+
+function akuma(M){
+ const TD=87-M.mMPTA,FD=M.mLDFA-87;
+ let EAD=M.mLDFA-M.mMPTA,IAD=M.JLCA;
+ const o={TD,FD,EADraw:EAD,IADraw:IAD};
+ if(Math.abs(EAD)<1)EAD=0;
+ if(Math.abs(IAD)<1)IAD=0;
+ const GD=EAD+IAD;
+ o.EAD=EAD;o.IAD=IAD;o.GD=GD;
+ o.clamped=(EAD!==o.EADraw)||(IAD!==o.IADraw);
+ o.opposed=(EAD<0&&IAD>0)||(IAD<0&&EAD>0);
+ if(Math.abs(GD)>=1){o.IADp=IAD/GD*100;o.EADp=EAD/GD*100;}
+ if(Math.abs(EAD)>=1){o.Tp=TD/EAD*100;o.Fp=FD/EAD*100;}
+ if(!M.varus){o.block='valgo';return o;}
+ if(o.opposed){o.block='opuestas';return o;}
+ if(GD<3){o.block='pequena';return o;}
+ o.valid=true;
+ if(o.IADp>60){o.route='UKA';o.head='Deformidad predominantemente intraarticular';
+  o.why='El IAD es el '+o.IADp.toFixed(0)+'% de la deformidad global. Por encima del 60% el editorial espera mejor resultado con una solucion intraarticular que con osteotomia.';}
+ else if(o.EADp>60){o.head='Deformidad predominantemente extraarticular';
+  const dlo=[];
+  if(FD>3)dlo.push('deformidad femoral '+FD.toFixed(1)+'° (>3°)');
+  if(M.mLDFA>90)dlo.push('LDFA '+M.mLDFA.toFixed(1)+'° (>90°)');
+  if(M.mMPTA<84)dlo.push('MPTA '+M.mMPTA.toFixed(1)+'° (<84°)');
+  if(dlo.length){o.route='DLO';o.why='EAD '+o.EADp.toFixed(0)+'%. Criterios de doble nivel presentes: '+dlo.join('; ')+'.';}
+  else if(o.Fp!==undefined&&o.Fp>o.Tp){o.route='DFO';o.why='EAD '+o.EADp.toFixed(0)+'%, con '+o.Fp.toFixed(0)+'% en el femur frente a '+o.Tp.toFixed(0)+'% en la tibia.';}
+  else{o.route='HTO';o.why='EAD '+o.EADp.toFixed(0)+'%, con '+(o.Tp===undefined?'—':o.Tp.toFixed(0))+'% en la tibia frente a '+(o.Fp===undefined?'—':o.Fp.toFixed(0))+'% en el femur.';}}
+ else{o.route='GRIS';o.head='Zona gris';
+  o.why='IAD '+o.IADp.toFixed(0)+'% y EAD '+o.EADp.toFixed(0)+'%, ninguno supera el 60%. Aqui el editorial deja la decision a la conversacion con el paciente: edad, demanda, grado de degeneracion, integridad ligamentaria.';}
+ return o;}
+
+const TECH={
+ 'hto'    :{bone:'tibia',med:false,open:true, vz:true, t:'HTO valguizante, apertura medial',  g:'apertura medial'},
+ 'hto-mcw':{bone:'tibia',med:false,open:false,vz:false,t:'HTO varizante, cierre medial',      g:'cierre medial'},
+ 'dfo-mow':{bone:'femur',med:false,open:true, vz:true, t:'DFO valguizante, apertura medial',  g:'apertura medial'},
+ 'dfo-lcw':{bone:'femur',med:true, open:false,vz:true, t:'DFO valguizante, cierre lateral',   g:'cierre lateral'},
+ 'dfo-mcw':{bone:'femur',med:false,open:false,vz:false,t:'DFO varizante, cierre medial',      g:'cierre medial'},
+ 'dfo-low':{bone:'femur',med:true, open:true, vz:false,t:'DFO varizante, apertura lateral',   g:'apertura lateral'}};
+let OST=null;
+function osteoType(){return OST||'hto';}
+function tech(){return TECH[osteoType()]||TECH.hto;}
+function hingeMed(){return tech().med;}
+function setTech(k){if(!TECH[k])return;
+ const prev=TECH[OST];
+ if(prev&&(prev.bone!==TECH[k].bone||prev.med!==TECH[k].med)){delete P.hinge;delete P.entry;}
+ OST=k;const hm=$('#hMargin');
+ if(hm)hm.value=TECH[k].bone==='tibia'?12:(TECH[k].med?9:7);}
+/* ruta AKUMA a técnica concreta */
+function suggestTech(M){
+ const A=M.akuma;
+ if(A&&A.valid){
+  if(A.route==='HTO')return{akuma:true,k:'hto',why:'La mayor parte de la deformidad ósea está en la tibia, así que la corrección va en la tibia. La apertura medial es la vía más usada y la que tiene las reglas de bisagra mejor descritas.'};
+  if(A.route==='DFO')return{akuma:true,k:'dfo-lcw',why:'La deformidad ósea es predominantemente femoral y la rodilla está en varo, así que hace falta una osteotomía femoral valguizante. Propongo el cierre lateral; la apertura medial consigue lo mismo y está disponible en el menú.'};
+  if(A.route==='DLO')return{akuma:true,k:'hto',why:'El reparto sale de doble nivel. Empieza por la tibia y abajo tienes el reparto entre los dos niveles; luego repite la planificación en modo femoral para el componente del fémur.'};
+  if(A.route==='UKA')return{k:null,why:'La deformidad es sobre todo intraarticular, por desgaste y laxitud, no por la forma del hueso. Corregir el hueso no arregla eso. Si aun así quieres planificar una osteotomía, elige la técnica a mano.'};
+  return{k:null,why:'El algoritmo deja el caso en zona gris. Elige tú la técnica y el programa planifica igual.'};}
+ if(A&&A.block==='valgo'){
+  const femoral=M.mLDFA<85,tibial=M.mMPTA>90;
+  if(femoral&&!tibial)return{k:'dfo-mcw',why:'Rodilla valga con el valgo en el fémur: LDFA de '+M.mLDFA.toFixed(1).replace('.',',')+'°, bajo 85°. Toca una osteotomía femoral varizante. El cierre medial es la opción propuesta; la apertura lateral está en el menú y en elementos finitos tolera mejor las correcciones grandes.'};
+  if(tibial&&!femoral)return{k:'hto-mcw',why:'Rodilla valga con el valgo en la tibia: MPTA de '+M.mMPTA.toFixed(1).replace('.',',')+'°, sobre 90°. La corrección va en la tibia, cerrando por medial.'};
+  return{k:'dfo-mcw',why:'Rodilla valga. El algoritmo del editorial no cubre el valgo, así que esto no es su ruta sino la lectura directa de los ángulos: LDFA '+M.mLDFA.toFixed(1).replace('.',',')+'°, MPTA '+M.mMPTA.toFixed(1).replace('.',',')+'°. Revisa de dónde viene el valgo antes de aceptar.'};}
+ return{k:null,why:'Sin ruta propuesta por el algoritmo. Elige la técnica a mano y la planificación corre igual.'};}
+
+function isDFO(){return tech().bone==='femur';}
+/* para DFO rota el fragmento proximal: se mueve la cabeza femoral */
+function hipAfter(M,H,t){return rot(M.hip,H,t);}
+function hkaAfterHip(M,H,t){
+ const nh=hipAfter(M,H,t),kneeC=V.mid(M.notch,M.spines);
+ const phi=angBetween(V.sub(M.notch,nh),V.sub(M.talus,M.spines));
+ const foot=footOn(kneeC,nh,M.talus);
+ return (V.dot(V.sub(foot,kneeC),M.medU)>0)?180-phi:180+phi;}
+function ldfaAfter(M,H,t){
+ const nh=hipAfter(M,H,t);
+ return angBetween(V.sub(nh,M.notch),V.sub(M.femLat,M.femMed));}
+function metricAfterF(M,H,t,w){return w==='hka'?hkaAfterHip(M,H,t):ldfaAfter(M,H,t);}
+function solveForF(M,H,target,w){
+ let t=0;
+ for(let i=0;i<10;i++){
+  const f=metricAfterF(M,H,t,w)-target;
+  if(Math.abs(f)<0.01)break;
+  const d=(metricAfterF(M,H,t+0.5,w)-metricAfterF(M,H,t,w))/0.5;
+  if(!isFinite(d)||Math.abs(d)<1e-6)break;
+  t-=f/d;if(!isFinite(t)){t=0;break;}
+  t=Math.max(-45,Math.min(45,t));}
+ return t;}
+
+function hkaAfter(M,H,t){
+ const nt=rot(M.talus,H,t),kneeC=V.mid(M.notch,M.spines);
+ const phi=angBetween(V.sub(M.notch,M.hip),V.sub(nt,M.spines));
+ const foot=footOn(kneeC,M.hip,nt);
+ return (V.dot(V.sub(foot,kneeC),M.medU)>0)?180-phi:180+phi;}
+function mptaAfter(M,H,t){
+ const nt=rot(M.talus,H,t);
+ return angBetween(V.sub(nt,M.spines),V.sub(M.tibMed,M.tibLat));}
+function metricAfter(M,H,t,w){return w==='hka'?hkaAfter(M,H,t):mptaAfter(M,H,t);}
+function solveFor(M,H,target,w){
+ let t=0;
+ for(let i=0;i<10;i++){
+  const f=metricAfter(M,H,t,w)-target;
+  if(Math.abs(f)<0.01)break;
+  const d=(metricAfter(M,H,t+0.5,w)-metricAfter(M,H,t,w))/0.5;
+  if(!isFinite(d)||Math.abs(d)<1e-6)break;
+  t-=f/d;
+  if(!isFinite(t)){t=0;break;}
+  t=Math.max(-45,Math.min(45,t));}
+ return t;}
+
+function plan(M){
+ const S=M.S;
+ const ost=osteoType(),dfo=(TECH[ost]||TECH.hto).bone==='femur';
+ const mode=(($('#tgtMode')||{}).value)||'wbl';
+ const vz=TECH[ost]?TECH[ost].vz:true;
+ const def={wbl:vz?55:49,hka:vz?183:179,mpta:90,ldfa:88,ang:5}[mode];
+ const raw=parseFloat((($('#tgtVal')||{}).value));
+ const val=isFinite(raw)?raw:def;
+ const ded=(($('#jlcaDed')||{}).value)||'0';
+ const o={mode,val,ost,dfo};
+ let dedVal=0;
+ if(ded==='half')dedVal=M.JLCA/2;else if(ded==='half2')dedVal=Math.max(0,(M.JLCA-2)/2);else if(ded==='full')dedVal=M.JLCA;
+ o.ded=dedVal;
+ const wv=M.widthV;
+ if(mode==='wbl')o.target=V.add(M.wMed,V.mul(wv,val/100));
+ if(!S.hinge)return o;
+ const H=S.hinge;
+
+ if(dfo){
+  const sPlus=hkaAfterHip(M,H,1)>hkaAfterHip(M,H,-1)?1:-1;
+  let t=0;
+  if(mode==='wbl'){
+   const T=o.target,R=V.len(V.sub(M.hip,H));
+   const d=V.unit(V.sub(T,M.talus)),oc=V.sub(M.talus,H);
+   const bq=V.dot(oc,d),cq=V.dot(oc,oc)-R*R,disc=bq*bq-cq;
+   if(disc<0)return o;
+   const c1=V.add(M.talus,V.mul(d,-bq+Math.sqrt(disc))),c2=V.add(M.talus,V.mul(d,-bq-Math.sqrt(disc)));
+   const nh=V.len(V.sub(c1,M.hip))<V.len(V.sub(c2,M.hip))?c1:c2;
+   t=(Math.sign(V.cross(V.sub(M.hip,H),V.sub(nh,H)))||1)*angBetween(V.sub(M.hip,H),V.sub(nh,H));
+  }else if(mode==='hka')t=solveForF(M,H,val,'hka');
+  else if(mode==='ldfa')t=solveForF(M,H,val,'ldfa');
+  else t=sPlus*val;
+  const magT=Math.abs(t),dir=Math.sign(t)||sPlus;
+  const magU=Math.max(0,magT-dedVal),tU=dir*magU;
+  const nh2=hipAfter(M,H,tU);
+  const X2=inter(nh2,M.talus,M.tibMed,M.tibLat);
+  o.newHip=nh2;o.alpha=magT;o.alphaUsed=magU;o.sign=dir;
+  o.postHKA=hkaAfterHip(M,H,tU);
+  o.postLDFA=ldfaAfter(M,H,tU);
+  o.postMPTA=M.mMPTA;
+  o.postWBL=X2?V.dot(V.sub(X2,M.wMed),wv)/V.dot(wv,wv)*100:null;
+  o.opening=o.postHKA>=M.HKA;
+  if(S.entry){const L=V.len(V.sub(H,S.entry));o.Lpx=L;
+   o.gapPx=2*L*Math.sin(magU/2/DEG);
+   if(M.mm){o.Lmm=L*M.mm;o.gapMm=o.gapPx*M.mm;}}
+  o.split=null;
+  return o;}
+
+ const sPlus=hkaAfter(M,H,1)>hkaAfter(M,H,-1)?1:-1;
+ let t=0;
+ if(mode==='wbl'){
+  const T=o.target,R=V.len(V.sub(M.talus,H));
+  const d=V.unit(V.sub(T,M.hip)),oc=V.sub(M.hip,H);
+  const bq=V.dot(oc,d),cq=V.dot(oc,oc)-R*R,disc=bq*bq-cq;
+  if(disc<0)return o;
+  const c1=V.add(M.hip,V.mul(d,-bq+Math.sqrt(disc))),c2=V.add(M.hip,V.mul(d,-bq-Math.sqrt(disc)));
+  const nt=V.len(V.sub(c1,M.talus))<V.len(V.sub(c2,M.talus))?c1:c2;
+  t=(Math.sign(V.cross(V.sub(M.talus,H),V.sub(nt,H)))||1)*angBetween(V.sub(M.talus,H),V.sub(nt,H));
+ }else if(mode==='hka')t=solveFor(M,H,val,'hka');
+ else if(mode==='mpta')t=solveFor(M,H,val,'mpta');
+ else t=sPlus*val;
+ const magT=Math.abs(t),dir=Math.sign(t)||sPlus;
+ const magU=Math.max(0,magT-dedVal),tU=dir*magU;
+ const nt2=rot(M.talus,H,tU);
+ const X2=inter(M.hip,nt2,M.tibMed,M.tibLat);
+ o.newTalus=nt2;o.alpha=magT;o.alphaUsed=magU;o.sign=dir;
+ o.postHKA=hkaAfter(M,H,tU);
+ o.postMPTA=mptaAfter(M,H,tU);
+ o.postLDFA=M.mLDFA;
+ o.postWBL=X2?V.dot(V.sub(X2,M.wMed),wv)/V.dot(wv,wv)*100:null;
+ o.opening=o.postHKA>=M.HKA;
+ if(S.entry){const L=V.len(V.sub(H,S.entry));o.Lpx=L;
+  o.gapPx=2*L*Math.sin(magU/2/DEG);
+  if(M.mm){o.Lmm=L*M.mm;o.gapMm=o.gapPx*M.mm;}}
+ o.split=splitDLO(M,o.postMPTA-M.mMPTA);
+ return o;}
+
+function splitDLO(M,total){
+ const capT=parseFloat(($('#capMPTA')||{}).value||94);
+ const o={total,capT};
+ if(total<=0){o.aT=total;o.aF=0;o.postMPTA=M.mMPTA+total;o.postLDFA=M.mLDFA;o.needed=false;return o;}
+ const maxT=Math.max(0,capT-M.mMPTA);
+ let aF=0,aT=total;
+ if(total>maxT){
+  aT=maxT;aF=total-maxT;
+ }else{
+  const fd=M.mLDFA-87;
+  if(fd>3){aF=Math.min(fd,total);aT=total-aF;}
+ }
+ o.aF=aF;o.aT=aT;
+ o.postMPTA=M.mMPTA+aT;o.postLDFA=M.mLDFA-aF;
+ o.needed=aF>0.2;
+ o.capped=total>maxT;
+ return o;}
+
+function f1(x){return (x>=0?'':'−')+Math.abs(x).toFixed(1).replace('.',',');}
+function fp(x){return x===null||x===undefined||!isFinite(x)?'—':Math.round(x)+' %';}
+function flag(ok,warn){return '<span class="flag '+(ok?'f-ok':(warn?'f-wn':'f-dg'))+'"></span>';}
+function ml(k,v,sub){return '<div class="mline"><span class="k">'+k+'</span><span class="v">'+v+(sub?' <small>'+sub+'</small>':'')+'</span></div>';}
+
+function renderResults(){
+ if(MODE==='sag'){renderSag();return;}
+ ['#resSec'].forEach(k=>{const e=$(k);if(e)e.style.display='';});
+ const M=measure();
+ if(!M){$('#res').innerHTML='<span style="color:var(--mu)">Faltan '+STEPS.filter(s=>!P[s.id]).length+' puntos obligatorios.</span>';
+  $('#akuSec').style.display='none';$('#plnSec').style.display='none';$('#expSec').style.display='none';return;}
+ const okL=M.mLDFA>=84&&M.mLDFA<=90,okM=M.mMPTA>=85&&M.mMPTA<=90,okJ=Math.abs(M.JLCA)<=3;
+ let h='';
+ if(M.flip)h+='<div class="verdict dg"><div class="vt">Medial y lateral no coinciden</div><div class="vd">Los puntos medial y lateral del platillo apuntan en sentido contrario a los del fémur. Uno de los dos pares está invertido: revísalos, porque de eso dependen el MPTA, el JLCA, el reparto y la bisagra sugerida.</div></div>';
+ h+='<label class="fld" style="margin-bottom:9px">Punto de rodilla<select id="kneeCtr">'+
+  [['spines','base de las espinas'],['plateau','centro del platillo']]
+  .map(o=>'<option value="'+o[0]+'"'+(M.kcMode===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>';
+ if(M.kcMode==='plateau'&&M.kcUsed!=='plateau')
+  h+='<div class="note" style="color:var(--wn)">Para usar el centro del platillo hay que marcar sus dos bordes. Mientras tanto se sigue usando la base de las espinas.</div>';
+ if(M.kcPlateau&&M.kcSpines){
+  const dmm=V.len(V.sub(M.kcPlateau,M.kcSpines))*(M.mm||1);
+  const far=M.mm&&dmm>6;
+  h+='<div class="note"'+(far?' style="color:var(--wn)"':'')+'>Los dos candidatos están separados '+(M.mm?dmm.toFixed(0)+' mm':dmm.toFixed(0)+' px')+'. '+
+   (far?'Una separación así sugiere espinas mal definidas, osteofitos o rotación: comprueba cuál de los dos está mejor puesto.'
+       :'Mientras estén cerca, la elección casi no cambia los ángulos.')+'</div>';}
+ h+=ml('HKA',M.HKA.toFixed(1).replace('.',',')+'°',(M.varus?'varo ':'valgo ')+Math.abs(180-M.HKA).toFixed(1).replace('.',',')+'°');
+ h+=ml(flag(okL,M.mLDFA>=83&&M.mLDFA<=91)+'mLDFA',M.mLDFA.toFixed(1).replace('.',',')+'°','87 ± 3');
+ h+=ml(flag(okM,M.mMPTA>=84&&M.mMPTA<=91)+'mMPTA',M.mMPTA.toFixed(1).replace('.',',')+'°','85–90');
+ h+=ml(flag(okJ,Math.abs(M.JLCA)<=4)+'JLCA',f1(M.JLCA)+'°','0–2');
+ h+=ml('Línea de carga',M.wbl===null?'—':M.wbl.toFixed(0)+' %',
+   (M.widthOwn?'ancho marcado':'sobre la tangente')+' - 0 medial, 100 lateral');
+ if(!M.widthOwn)h+='<div class="note">El porcentaje se está midiendo sobre la tangente de los platillos, que no llega a los bordes del hueso y hace que el valor se desvíe. <a href="#" id="goWidth" style="color:var(--ac)">Marca el ancho real del platillo</a> para el porcentaje de Fujisawa.</div>';
+ else h+='<div class="note">Porcentaje medido sobre el ancho real del platillo, de borde a borde, con '+(M.mm?(M.platW*M.mm).toFixed(0)+' mm':M.platW.toFixed(0)+' px')+'.</div>';
+ h+=ml('MAD',M.mm?(M.MAD*M.mm).toFixed(1).replace('.',',')+' mm':M.MAD.toFixed(1).replace('.',',')+' px',M.MADmedial?'medial':'lateral');
+ h+=ml('JLO (suelo)',M.jlo.toFixed(1).replace('.',',')+'°',M.jloDownMedial?'desciende hacia medial':'desciende hacia lateral');
+ h+=ml('aHKA (CPAK)',f1(M.aHKA)+'°','MPTA − LDFA');
+ h+=ml('MPTA + LDFA',M.cpakJLO.toFixed(1).replace('.',',')+'°',M.cpakJLO<177?'ápex distal':(M.cpakJLO>183?'ápex proximal':'neutro'));
+ h+='<div class="note">Las dos últimas son los parámetros de CPAK, pensados para artroplastía. Kayaalp advierte de aplicarlos a la planificación de osteotomías; van como referencia, no como criterio.</div>';
+ const spanH=Math.max(V.len(V.sub(P.h1,P.h2)),V.len(V.sub(P.h2,P.h3)),V.len(V.sub(P.h1,P.h3)));
+ if(M.hipR>2.5*spanH)h+='<div class="note" style="color:var(--wn)">Los tres puntos de la cabeza femoral están muy juntos para el radio ajustado ('+M.hipR.toFixed(0)+' px): el centro es inestable. Sepáralos por el contorno.</div>';
+ if(M.nExtra)h+='<div class="note">Tangentes ajustadas por mínimos cuadrados con '+M.nExtra+' punto(s) extra.</div>';
+ h+='<div class="note">Shift + clic sobre un cóndilo o un platillo añade puntos extra a esa tangente.</div>';
+ if(!M.mm)h+='<div class="note">Sin calibración: el MAD va en píxeles y no hay milímetros de cuña. Carga el DICOM o marca un objeto de longitud conocida en los puntos opcionales.</div>';
+ else h+='<div class="note">Escala '+M.mm.toFixed(4).replace('.',',')+' mm/px, desde '+M.mmSrc+'.'+(M.mmSrc==='cabecera DICOM'?' El pixel spacing es el del detector: no corrige la magnificación del haz. Para milímetros exactos de cuña, calibra con un marcador en el plano del hueso.':'')+'</div>';
+ h+='<div class="note">El JLO usa la horizontal de la imagen como suelo; vale si la placa se tomó con el detector vertical.</div>';
+ $('#res').innerHTML=h;
+ const kcS=$('#kneeCtr');
+ if(kcS)kcS.onchange=()=>{refreshAuto();renderAll();};
+ const gw=$('#goWidth');
+ if(gw)gw.onclick=e=>{e.preventDefault();showOpt=true;$('#optSec').style.display='block';
+  reviewing=true;curId='widMed';renderAll();};
+ const hcx=$('#goCortex');
+ if(hcx)hcx.onclick=e=>{e.preventDefault();reviewing=true;curId='latCortex';renderAll();};
+ const fcx=$('#goFemCx');
+ if(fcx)fcx.onclick=e=>{e.preventDefault();reviewing=true;curId=hingeMed()?'femMedCortex':'femLatCortex';renderAll();};
+
+ if(APPMODE<2){$('#akuSec').style.display='none';$('#plnSec').style.display='none';
+  $('#expSec').style.display='block';renderSync();return;}
+ const A=M.akuma;$('#akuSec').style.display='block';
+ let a='';
+ a+=ml('TD <small>87 − MPTA</small>',f1(A.TD)+'°');
+ a+=ml('FD <small>LDFA − 87</small>',f1(A.FD)+'°');
+ a+=ml('EAD <small>LDFA − MPTA</small>',f1(A.EAD)+'°','deformidad ósea');
+ a+=ml('IAD <small>JLCA</small>',f1(A.IAD)+'°','desgaste y laxitud');
+ a+=ml('GD <small>EAD + IAD</small>',f1(A.GD)+'°');
+ a+=ml('IAD %',fp(A.IADp));a+=ml('EAD %',fp(A.EADp));
+ a+=ml('Tibia % del EAD',fp(A.Tp));a+=ml('Fémur % del EAD',fp(A.Fp));
+ if(A.clamped)a+='<div class="note">EAD o IAD medían menos de 1°, dentro del ruido de medición, y se tomaron como cero.</div>';
+ if(!A.valid){
+  const msg={
+   valgo:'El algoritmo del editorial está descrito solo para rodillas varas nativas y orienta osteotomías valguizantes. Para el valgo los autores remiten al algoritmo AKULA, cuyos umbrales el texto no especifica. Los números de arriba siguen siendo válidos; lo que no propongo es la ruta de Ollivier.',
+   pequena:'La deformidad global es de '+f1(A.GD)+'°. Con tan poca deformidad el reparto en porcentajes se vuelve inestable y no tiene sentido decidir una cirugía por él. Los ángulos de arriba son los que valen.',
+   opuestas:'Hay '+f1(Math.abs(A.EAD))+'° de deformidad ósea en un sentido y '+f1(Math.abs(A.IAD))+'° de componente articular en el contrario: el desgaste compensa en parte la forma del hueso en vez de sumarse. El editorial advierte que ahí sus ecuaciones no se aplican linealmente, así que te muestro los porcentajes pero no propongo ruta: decídela con el cuadro clínico.'}[A.block];
+  a+='<div class="verdict wn"><div class="vt">Sin ruta propuesta</div><div class="vd">'+msg+'</div></div>';
+  $('#aku').innerHTML=a;}
+ else{
+  const names={UKA:'Solución intraarticular (UKA)',HTO:'Osteotomía tibial (HTO)',DFO:'Osteotomía femoral distal (DFO)',DLO:'Osteotomía de doble nivel (DLO)',GRIS:'Zona gris'};
+  const cls=A.route==='GRIS'?'wn':'';
+  a+='<div class="verdict '+cls+'"><div class="vt">'+names[A.route]+'</div><div class="vd">'+A.head+'. '+A.why+'</div></div>';
+  a+='<div class="note">El algoritmo de Ollivier orienta <b>osteotomías valguizantes en rodillas varas nativas</b>, sin fractura ni osteotomía previas y sin artrosis multicompartimental. No cubre el valgo ni las osteotomías varizantes. Es orientación, no indicación.</div>';
+  $('#aku').innerHTML=a;}
+
+ if(APPMODE<3){$('#plnSec').style.display='none';$('#expSec').style.display='block';renderSync();return;}
+ $('#plnSec').style.display='block';
+ const pl=M.plan;
+ const dfo=pl.dfo;
+ const TM={wbl:['Línea de carga','%'],hka:['HKA objetivo','°'],
+  mpta:['MPTA objetivo','°'],ldfa:['LDFA objetivo','°'],ang:['Ángulo de corrección','°']};
+ const tm=TM[pl.mode]||TM.wbl;
+ let p='<label class="fld">Osteotomía<select id="osType">'+
+  Object.keys(TECH).map(k=>'<option value="'+k+'"'+(pl.ost===k?' selected':'')+'>'+TECH[k].t+'</option>').join('')+'</select></label>';
+ p+='<label class="fld">Definir el objetivo por<select id="tgtMode">'+
+  [['wbl','línea de carga'],['hka','HKA']].concat(dfo?[['ldfa','LDFA']]:[['mpta','MPTA']]).concat([['ang','grados de corrección']])
+  .map(o=>'<option value="'+o[0]+'"'+(pl.mode===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>';
+ p+='<label class="fld">'+tm[0]+'<span><input id="tgtVal" type="number" step="0.5" value="'+pl.val+'" style="width:76px"> '+tm[1]+'</span></label>';
+ if(pl.mode==='wbl')p+='<div class="row" style="margin:-3px 0 10px">'+
+   (TECH[pl.ost].vz?[50,55,62.5,65,70]:[45,48,50]).map(v=>'<button class="btn sm pz" data-v="'+v+'" style="padding:3px 8px">'+String(v).replace('.',',')+' %</button>').join('')+'</div>';
+ if(dfo)p+='<div class="note" style="margin-top:-4px">Lott sitúa el objetivo de la DFO varizante entre 48 y 50 % del ancho del platillo, de medial a lateral.</div>';
+ p+='<label class="fld">Descuento por JLCA<select id="jlcaDed">'+
+  [['0','sin descuento'],['half','JLCA / 2'],['half2','(JLCA − 2) / 2'],['full','JLCA completo']]
+  .map(o=>'<option value="'+o[0]+'"'+((($('#jlcaDed')||{}).value||'0')===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>';
+ if(!M.S.hinge){p+='<div class="note">Falta la bisagra. En la lista de arriba están los puntos que quedan, en orden; el programa propone los que puede.</div>';}
+ else{
+  p+=ml('Corrección pedida',pl.alpha.toFixed(1).replace('.',',')+'°',pl.opening?'hacia valgo':'hacia varo');
+  if(dfo)p+=ml('Fragmento que rota','proximal','se desplaza la cabeza femoral');
+  if(pl.ded>0)p+=ml('Descuento aplicado','−'+pl.ded.toFixed(1).replace('.',',')+'°');
+  p+=ml('Ángulo a corregir',pl.alphaUsed.toFixed(1).replace('.',',')+'°');
+  const gapLbl=(function(T){return (T.open?'Apertura ':'Base de la cuña ')+(T.med?'lateral':'medial');})(TECH[pl.ost]);
+  if(pl.gapMm!==undefined)p+=ml(gapLbl,pl.gapMm.toFixed(1).replace('.',',')+' mm','L = '+pl.Lmm.toFixed(0)+' mm');
+  else if(pl.gapPx!==undefined)p+=ml(gapLbl,pl.gapPx.toFixed(1).replace('.',',')+' px','falta calibración');
+  if(dfo){const pf=pl.postLDFA;
+   p+=ml(flag(pf>=85&&pf<=90,pf>=84&&pf<=92)+'LDFA resultante',pf.toFixed(1).replace('.',',')+'°','85–90');
+   if(pf>90)p+='<div class="verdict wn"><div class="vt">LDFA sobre 90°</div><div class="vd">La corrección deja el fémur en varo. Si el valgo no era todo femoral, reparte el resto en la tibia en vez de forzarlo aquí.</div></div>';
+   else if(pf<84)p+='<div class="verdict wn"><div class="vt">LDFA bajo 84°</div><div class="vd">Queda fuera de rango por el otro lado: revisa el objetivo o el nivel de la bisagra.</div></div>';}
+  const pmAll=pl.postMPTA;
+  if(!dfo)p+=ml(flag(pmAll<=94,pmAll<=95)+'MPTA si todo va a la tibia',pmAll.toFixed(1).replace('.',',')+'°','consenso ≤ 94°');
+  const ph=pl.postHKA;
+  p+=ml(flag(ph<=186,ph<=188)+'HKA resultante',ph.toFixed(1).replace('.',',')+'°',
+    ph>180?(ph-180).toFixed(1).replace('.',',')+'° de valgo':(180-ph).toFixed(1).replace('.',',')+'° de varo');
+  p+=ml('Línea de carga lograda',pl.postWBL===null?'—':pl.postWBL.toFixed(0)+' %');
+  const Tq=TECH[pl.ost];
+  if(pl.alphaUsed>0.5&&pl.opening!==Tq.vz)
+   p+='<div class="verdict dg"><div class="vt">La técnica no va con la corrección</div><div class="vd">'+
+    Tq.t+' corrige hacia '+(Tq.vz?'valgo':'varo')+', pero el objetivo que pusiste pide '+
+    pl.alphaUsed.toFixed(1).replace('.',',')+'° hacia '+(pl.opening?'valgo':'varo')+
+    '. Cambia la técnica arriba o revisa el objetivo: los milímetros de abajo son correctos en magnitud, pero la cuña iría al revés.</div></div>';
+  if(ph>186)p+='<div class="verdict wn"><div class="vt">Sobrecorrección amplia</div><div class="vd">'+
+   (ph-180).toFixed(1).replace('.',',')+'° de valgo. El objetivo del 55% equivale a unos 2 a 3° y el consenso pone el techo del MPTA en 94°. Por encima de eso la obliquidad de interlínea manda sobre el beneficio de descarga.</div></div>';
+  const sp=pl.split;
+  if(sp&&!dfo){
+   p+='<div style="margin-top:13px;padding-top:11px;border-top:1px solid var(--ln)">';
+   p+='<label class="fld">Techo de MPTA<select id="capMPTA">'+
+    [['94','94° - consenso'],['93','93°'],['95','95°']].map(o=>'<option value="'+o[0]+'"'+(String(sp.capT)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>';
+   if(!sp.needed){p+='<div class="note">Un solo nivel alcanza: toda la corrección cabe en la tibia sin pasar el techo de MPTA y el fémur está dentro de rango.</div>';}
+   else{
+    p+=ml('Tibia',sp.aT.toFixed(1).replace('.',',')+'°','MPTA → '+sp.postMPTA.toFixed(1).replace('.',',')+'°');
+    p+=ml('Fémur',sp.aF.toFixed(1).replace('.',',')+'°','LDFA → '+sp.postLDFA.toFixed(1).replace('.',',')+'°');
+    p+='<div class="verdict'+(sp.capped?' wn':'')+'"><div class="vt">Reparto en doble nivel</div><div class="vd">'+
+     (sp.capped?('Toda la corrección en la tibia dejaría el MPTA en '+pmAll.toFixed(1).replace('.',',')+'°, sobre el techo de '+sp.capT+'°. ')
+      :('El fémur aporta '+(M.mLDFA-87).toFixed(1).replace('.',',')+'° de deformidad propia (LDFA '+M.mLDFA.toFixed(1).replace('.',',')+'°). '))+
+     'Repartiendo '+sp.aT.toFixed(1).replace('.',',')+'° en la tibia y '+sp.aF.toFixed(1).replace('.',',')+'° en el fémur, ambos ángulos quedan en rango.</div></div>';}
+   p+='</div>';}
+  if(dfo){
+   const risks=[];
+   if(pl.alphaUsed>7)risks.push('el ángulo de cuña planificado es '+pl.alphaUsed.toFixed(1).replace('.',',')+'°; en la serie de apertura lateral el grupo con fractura tenía 7,1 ± 2,6° frente a 6,1 ± 2,6° sin fractura');
+   if(pl.gapMm!==undefined&&pl.gapMm>7)risks.push('la altura de la cuña es '+pl.gapMm.toFixed(1).replace('.',',')+' mm; con fractura fue 6,9 ± 1,9 mm frente a 5,6 ± 2,2 mm sin ella');
+   const mg=parseFloat((($('#hMargin')||{}).value)||0);
+   if(mg>=10)risks.push('una bisagra de 10 mm genera más deformación que una de 5 mm en el análisis de elementos finitos');
+   if(risks.length)p+='<div class="verdict wn"><div class="vt">Riesgo de fractura de bisagra</div><div class="vd">'+risks.join('. ')+'.</div></div>';
+   if(!TECH[pl.ost].open&&!TECH[pl.ost].med&&pl.alphaUsed>7)p+='<div class="note">Con una bisagra de 5 mm, el cierre medial registró 71% más deformación que la apertura lateral. Para correcciones grandes el análisis de elementos finitos favorece la apertura lateral.</div>';
+   if(M.hingeF&&M.hingeF.med&&M.hingeF.vsRef!==undefined&&M.hingeF.vsRef<0)
+    p+='<div class="verdict dg"><div class="vt">Bisagra proximal al tubérculo aductor</div><div class="vd">La incidencia de fractura de bisagra medial fue 53% con la bisagra proximal al tubérculo y 27% al nivel o distal a su margen proximal (Winkler et al., KSSTA 2021).</div></div>';
+  }
+  const hf=M.hingeF;
+  if(hf){
+   p+='<div style="margin-top:13px;padding-top:11px;border-top:1px solid var(--ln)">';
+   if(hf.vsRef!==undefined)
+    p+=ml(flag(hf.vsRef>=-0.5,hf.vsRef>=-3)+'Bisagra respecto '+hf.refName,
+      Math.abs(hf.vsRef)<1?'al nivel':(Math.abs(hf.vsRef).toFixed(0)+' mm '+(hf.vsRef>=0?'distal':'proximal')),
+      hf.med?'al nivel o distal':'5 mm distal');
+   else p+='<div class="note">Marca el reparo de la bisagra para comprobar su altura contra los papers.</div>';
+   if(hf.toCortex!==undefined){
+    const lim=hf.med?7:5;
+    p+=ml(flag(hf.toCortex>=lim&&hf.toCortex<=14,hf.toCortex>=4)+'Distancia al córtex '+(hf.med?'medial':'lateral'),
+      hf.toCortex.toFixed(0)+' mm',hf.med?'sin fractura 8,8 ± 4,2 mm':'unos 5 mm');
+    if(hf.toCortex>14)p+='<div class="note">Una bisagra ancha no es más segura: con 10 mm la deformación fue mayor que con 5 mm en elementos finitos.</div>';}
+   else p+='<div class="note">No se pudo detectar el borde del hueso junto a la bisagra para medir el grosor.</div>';
+   if(hf.cortexSrc==='line')p+='<div class="note">Filo ajustado sobre '+hf.cortexN+' punto'+(hf.cortexN>1?'s':'')+' que marcaste.</div>';
+   else p+='<div class="note"><a href="#" id="goFemCx" style="color:var(--ac)">Marca 2 o 3 puntos sobre el filo del hueso</a> y el grosor de la bisagra se mide contra esa línea en vez de contra una detección.</div>';
+   p+='</div>';}
+  const hc=M.hinge;
+  if(hc){
+   p+='<div style="margin-top:13px;padding-top:11px;border-top:1px solid var(--ln)">';
+   p+=ml(flag(hc.toJointMm===undefined||hc.toJointMm>=20,hc.toJointMm===undefined||hc.toJointMm>=15)+'Bisagra bajo la interlínea',
+     hc.toJointMm!==undefined?hc.toJointMm.toFixed(0)+' mm':hc.toJoint.toFixed(0)+' px','puente óseo ≥ 20 mm');
+   if(hc.toCortexMm!==undefined)p+=ml(flag(hc.toCortexMm>=10,hc.toCortexMm>=5)+'Distancia al córtex lateral',
+     hc.toCortexMm.toFixed(0)+' mm','Lobenhoffer ≥ 10 mm');
+   else if(hc.toCortex!==undefined)p+=ml('Distancia al córtex lateral',hc.toCortex.toFixed(0)+' px','falta calibración');
+   else p+='<div class="note">No se pudo detectar el borde externo del hueso junto a la bisagra. Márcalo a mano en los puntos opcionales si quieres la distancia al córtex.</div>';
+   if(hc.cortexSrc==='line')p+='<div class="note">Línea cortical ajustada sobre '+hc.cortexN+' punto'+(hc.cortexN>1?'s':'')+' que marcaste. La distancia es perpendicular a esa línea. Añade puntos o borra el último desde el paso del filo externo.</div>';
+   else if(hc.cortexSrc==='detect')p+='<div class="note">Borde externo ajustado al filo más cercano a la predicción desde el ancho del platillo. Si la marca azul no cae en el filo de la tibia, haz clic tú ahí.</div>';
+   else if(hc.cortexSrc==='geom')p+='<div class="note" style="color:var(--wn)">Borde externo estimado desde el ancho del platillo, no detectado: a esta altura el peroné se superpone a la tibia y no hay un filo limpio. Marca 2 o 3 puntos sobre el filo externo para que el puente óseo y la zona segura sean exactos.</div>';
+   if(hc.cortexSrc!=='line')p+='<div class="note"><a href="#" id="goCortex" style="color:var(--ac)">Marca 2 o 3 puntos sobre el filo externo</a> y la línea cortical se ajusta a ellos; es lo más fiable a esta altura.</div>';
+   if(hc.vsFib!==undefined){
+    p+=ml(flag(!hc.cranial,false)+'Respecto a la punta del peroné',
+      (hc.vsFibMm!==undefined?Math.abs(hc.vsFibMm).toFixed(0)+' mm':Math.abs(hc.vsFib).toFixed(0)+' px')+' '+(hc.cranial?'craneal':'caudal'));
+    if(hc.cranial)p+='<div class="verdict dg"><div class="vt">Bisagra craneal a la punta del peroné</div><div class="vd">Ogawa describe más fracturas de bisagra cuando queda por encima de ese nivel, y la tipo III se asocia a bisagra alta. Bájala hacia el tercio proximal de la tibioperonea.</div></div>';
+   }else{p+='<div class="note">Marca la punta de la cabeza del peroné en los puntos opcionales para comprobar la altura de la bisagra.</div>';}
+   p+='</div>';}
+ }
+ if(M.S.hinge){
+  if(M.S.entry&&pl.alphaUsed!==undefined)
+   p+='<button class="btn pri" id="simBig" style="width:100%;margin-top:13px">'+(simOn?'Volver al original':'Ver la corrección sobre la imagen')+'</button>';
+  else
+   p+='<button class="btn" id="goEntry" style="width:100%;margin-top:13px">Marcar la entrada medial para ver la simulación</button>';
+ }
+ p+='<div class="note">El descuento por JLCA no está estandarizado. El editorial nombra una fórmula «JLCA-2/2»; en su propio ejemplo la reducción equivale a JLCA/2. Elige explícitamente y déjalo escrito en el informe.</div>';
+ $('#pln').innerHTML=p;
+ const osS=$('#osType');
+ if(osS)osS.onchange=()=>{
+  setTech(osS.value);
+  const T=tech(),fem=T.bone==='femur',vz=T.vz,tmv=$('#tgtMode').value;
+  if(fem&&tmv==='mpta')$('#tgtMode').value='ldfa';
+  if(!fem&&tmv==='ldfa')$('#tgtMode').value='mpta';
+  const dv={wbl:vz?55:49,hka:vz?183:179,mpta:90,ldfa:88,ang:5}[$('#tgtMode').value];
+  $('#tgtVal').value=dv;skipped={};autoPlan();renderAll();};
+ const tmS=$('#tgtMode');
+ if(tmS)tmS.onchange=()=>{const vz=tech().vz;
+  const v={wbl:vz?55:49,hka:vz?183:179,mpta:90,ldfa:88,ang:5}[tmS.value];
+  $('#tgtVal').value=v;renderAll();};
+ const tvI=$('#tgtVal');if(tvI)tvI.onchange=renderAll;
+ document.querySelectorAll('.pz').forEach(bt=>bt.onclick=()=>{$('#tgtVal').value=bt.dataset.v;renderAll();});
+ $('#jlcaDed').onchange=renderAll;
+ const cap=$('#capMPTA');if(cap)cap.onchange=renderAll;
+ const sb=$('#simBtn');
+ if(pl&&pl.alphaUsed!==undefined&&M.S.entry){sb.style.display='';sb.textContent=simOn?'Ver original':'Ver corrección';
+  sb.style.background=simOn?'var(--ac)':'var(--p2)';sb.style.color=simOn?'#06281c':'var(--mu)';}
+ else{sb.style.display='none';simOn=false;}
+ const sB=$('#simBig');if(sB)sB.onclick=()=>{simOn=!simOn;renderAll();};
+ const gE=$('#goEntry');if(gE)gE.onclick=()=>{showOpt=true;$('#optSec').style.display='block';
+  curId='entry';renderAll();};
+ $('#expSec').style.display='block';
+ renderCompare();
+}
+
+function renderCompare(){
+ const A=measure(SETS.D),B=measure(SETS.I);
+ if(!A||!B){$('#cmpSec').style.display='none';return;}
+ const r=(k,f)=>'<div class="mline"><span class="k">'+k+'</span><span class="v" style="font-size:13.5px">'+
+  f(A)+'<small style="margin:0 7px;color:#4d545f">|</small>'+f(B)+'</span></div>';
+ const n=x=>x.toFixed(1).replace('.',',');
+ let h='<div class="mline" style="border-bottom:1px solid var(--ln)"><span class="k"></span><span class="v" style="font-size:12px;color:var(--mu)">der<small style="margin:0 7px">|</small>izq</span></div>';
+ h+=r('HKA',m=>n(m.HKA)+'°');
+ h+=r('mLDFA',m=>n(m.mLDFA)+'°');
+ h+=r('mMPTA',m=>n(m.mMPTA)+'°');
+ h+=r('JLCA',m=>f1(m.JLCA)+'°');
+ h+=r('Línea de carga',m=>m.wbl===null?'—':m.wbl.toFixed(0)+' %');
+ const d=Math.abs(A.HKA-B.HKA);
+ h+='<div class="note">Diferencia de HKA entre lados: '+n(d)+'°.'+(d>3?' Asimetría marcada; considera la alineación contralateral al fijar el objetivo de corrección.':'')+'</div>';
+ $('#cmp').innerHTML=h;$('#cmpSec').style.display='block';
+}
+
+function renderList(){
+ const build=(arr,el)=>{let h='';for(const s of arr){if(s.g)h+='<div class="grp">'+s.g+'</div>';
+  const p=P[s.id];h+='<div class="prow'+(p?' done':'')+(curId===s.id?' act':'')+'" data-id="'+s.id+'">'+
+  '<span class="dot'+(p?' ok':'')+'"></span><span class="lb">'+s.t+'</span>'+
+  (p?'<span class="xy">'+Math.round(p.x)+', '+Math.round(p.y)+'</span>':'')+'</div>';}
+  el.innerHTML=h;};
+ const tib=['latCortex','medCortex','fibula'],fem=['adductor','latInflex','femLatCortex','femMedCortex'];
+ const opts=optsNow().filter(o=>{
+  if(MODE!=='cor')return true;
+  if(fem.indexOf(o.id)>=0)return isDFO();
+  if(tib.indexOf(o.id)>=0)return !isDFO();
+  return true;});
+ const main=(MODE==='cor'&&stage()===3)?planSteps():stepsNow();
+ build(main,$('#plist'));build(opts,$('#plistOpt'));
+ document.querySelectorAll('.prow').forEach(r=>r.onclick=()=>{curId=r.dataset.id;reviewing=true;renderList();renderCur();draw();});
+}
+function renderCur(){const L=stepsNow(),s=allNow().find(x=>x.id===curId);if(!s)return;
+ const done=L.every(x=>P[x.id]);
+ const onOpt=optsNow().some(o=>o.id===curId);
+ if(MODE==='cor'&&stage()===2&&!reviewing){
+  const M=measure();
+  const sg=M?suggestTech(M):{k:null,why:''};
+  let h='<div class="n" style="color:var(--ac)">Paso 2 de 3</div><div class="t">Qué osteotomía</div>';
+  if(sg.k)h+='<div class="verdict'+(sg.akuma?'':' wn')+'" style="margin:9px 0 0"><div class="vt">'+TECH[sg.k].t+'</div>'+
+   '<div class="vd" style="font-size:11.5px;opacity:.8;margin-bottom:4px">'+(sg.akuma?'Ruta del algoritmo AKUMA, para osteotomías valguizantes en rodilla vara':'Fuera del alcance de AKUMA, lectura directa de los ángulos')+'</div>'+
+   '<div class="vd">'+sg.why+'</div></div>'+
+   '<button class="btn pri sm" id="accTech" data-k="'+sg.k+'" style="width:100%;margin-top:9px">Aceptar y marcar el corte</button>';
+  else h+='<div class="verdict wn" style="margin:9px 0 0"><div class="vt">Sin propuesta automática</div><div class="vd">'+sg.why+'</div></div>';
+  h+='<label class="fld" style="margin-top:10px">'+(sg.k?'O elige otra':'Elige la técnica')+
+   '<select id="pickTech"><option value="">—</option>'+
+   Object.keys(TECH).map(k=>'<option value="'+k+'">'+TECH[k].t+'</option>').join('')+'</select></label>';
+  h+='<div class="note" style="margin-top:2px">Cambiarla después no borra nada: los 11 puntos se mantienen.</div>';
+  $('#cur').innerHTML=h;
+  const go=k=>{setTech(k);reviewing=false;skipped={};autoPlan();curId=nextPlanStep();
+   showOpt=false;renderAll();$('#plnSec').scrollIntoView({behavior:'smooth',block:'nearest'});};
+  const ab=$('#accTech');if(ab)ab.onclick=()=>go(ab.dataset.k);
+  const pt=$('#pickTech');if(pt)pt.onchange=()=>{if(pt.value)go(pt.value);};
+  return;}
+ if(MODE==='sag'&&done&&!P.sHinge&&!onOpt){
+  $('#cur').innerHTML='<div class="n" style="color:var(--ac)">Listo - 4 de 4</div>'+
+   '<div class="t">Slope calculado</div>'+
+   '<div class="h">Para la altura de la cuña anterior faltan la bisagra posterior y el córtex anterior. La altura rotuliana también es opcional.</div>'+
+   '<button class="btn sm" id="goPlan" style="margin-top:10px;width:100%">Puntos opcionales</button>';
+  $('#goPlan').onclick=()=>{showOpt=true;$('#optSec').style.display='block';
+   curId='patInf';renderAll();};
+  return;}
+ let st=s.t,sh=s.h||'';
+ if(MODE==='cor'&&isDFO()){
+  const low=hingeMed();
+  if(s.id==='hinge'){st='Bisagra femoral';
+   sh=low?'Final del corte en la cortical medial del fémur, cerca del tubérculo aductor, preservando 1 cm de bisagra medial.'
+         :'Final del corte en la cortical lateral del fémur, a unos 5 mm del córtex para dejar bisagra suficiente.';}
+  if(s.id==='entry'){st='Entrada '+(low?'lateral':'medial')+' del corte';
+   sh='Filo del hueso donde entra la sierra, al otro lado de la bisagra. Define el largo L del corte.';}
+  if(s.id==='fibula'||s.id==='latCortex')sh='Para la DFO no se usa; es referencia de la osteotomía tibial.';}
+ const isMain=L.some(x=>x.id===s.id);
+ const n=isMain?('Punto '+(L.findIndex(x=>x.id===s.id)+1)+' de '+L.length):'Opcional';
+ let extra='';
+ if(MODE==='cor'&&curId==='hinge'&&!P.hinge&&isDFO()){
+  const M=measure();
+  if(M){const sg=suggestHingeDFO(M);
+   if(sg&&sg.p){const f=v=>v.toFixed(0);
+    extra='<div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--ln)">'+
+     '<div style="font-size:12.5px;color:var(--tx);margin-bottom:6px">Punto sugerido, marcado en morado sobre la imagen:</div>'+
+     '<div style="font-size:12px;color:var(--mu);line-height:1.5">'+f(sg.vsRef)+' mm distal a '+(sg.low?'la punta del tubérculo aductor':'la inflexión lateral')+'<br>'+
+     f(sg.wMm)+' mm del córtex '+(sg.low?'medial':'lateral')+(sg.cortex?' detectado':' estimado por geometría')+'</div>'+
+     '<div class="note" style="margin-top:7px">Si cae mal, haz clic tú donde corresponda: la sugerencia no bloquea nada.</div>'+
+     '<button class="btn pri sm" id="useHinge" style="width:100%;margin-top:9px">Usar esta bisagra</button></div>';}
+   else if(sg&&sg.err)extra='<div class="note" style="color:var(--wn)">'+sg.err+'</div>';}}
+ else if(MODE==='cor'&&curId==='hinge'&&!P.hinge&&!isDFO()){
+  const M=measure();
+  if(M){const sg=suggestHinge(M);
+   if(sg&&sg.p){const f=v=>v.toFixed(0);
+    extra='<div style="margin-top:10px;padding-top:9px;border-top:1px solid var(--ln)">'+
+     '<div style="font-size:12.5px;color:var(--tx);margin-bottom:6px">Punto sugerido, marcado en morado sobre la imagen:</div>'+
+     '<div style="font-size:12px;color:var(--mu);line-height:1.5">'+f(sg.toJoint)+' mm bajo el platillo lateral<br>'+
+     (sg.toCortex!==null?f(sg.toCortex)+' mm del borde externo detectado<br>':'posición estimada por geometría, sin detectar el borde<br>')+
+     (sg.vsFib!==null?(f(Math.abs(sg.vsFib))+' mm '+(sg.vsFib>=0?'caudal':'craneal')+' a la punta del peroné<br>'):'')+
+     '</div>'+
+     '<div class="note" style="margin-top:7px">Si cae mal, haz clic tú donde corresponda: la sugerencia no bloquea nada.</div>'+
+     '<button class="btn pri sm" id="useHinge" style="width:100%;margin-top:9px">Usar esta bisagra</button></div>';}
+   else if(sg&&sg.err)extra='<div class="note" style="color:var(--wn)">'+sg.err+'</div>';}}
+ if(MODE==='cor'&&stage()===3&&planOptional(s.id)&&!P[s.id])
+  extra+='<button class="btn sm" id="skipPt" style="width:100%;margin-top:9px">Saltar, es opcional</button>';
+ if(MODE==='cor'&&stage()===2&&reviewing)
+  extra+='<button class="btn sm" id="backDec" style="width:100%;margin-top:9px">Volver a la decisión</button>';
+ $('#cur').innerHTML='<div class="n">'+n+(P[s.id]?' , marcado':'')+'</div><div class="t">'+st+'</div><div class="h">'+sh+'</div>'+extra;
+ const sk=$('#skipPt');
+ if(sk)sk.onclick=()=>{skipped[curId]=1;autoPlan();curId=nextPlanStep();renderAll();};
+ const bd=$('#backDec');
+ if(bd)bd.onclick=()=>{reviewing=false;renderAll();};
+ const uh=$('#useHinge');
+ if(uh)uh.onclick=()=>{const M=measure();const sg=isDFO()?suggestHingeDFO(M):suggestHinge(M);
+  if(sg&&sg.p)place({x:sg.p.x,y:sg.p.y});};
+}
+function renderAll(){
+ const cn=$('#calNote');
+ if(cn)cn.innerHTML=(DCM&&DCM.mmPerPx)
+  ?'<span style="color:var(--ac)">Ya calibrado desde la cabecera DICOM ('+DCM.mmPerPx.toFixed(4).replace('.',',')+' mm/px).</span> No hace falta marcar el marcador; hazlo solo si quieres corregir la magnificación con un objeto en el plano del hueso.'
+  :'Los ángulos no necesitan calibración, los milímetros sí. Marca los dos extremos de un objeto de longitud conocida y escribe su medida.';
+ if(MODE!=='cor'&&stepsNow().every(x=>P[x.id])&&!showOpt&&Object.keys(P).some(k=>optsNow().some(o=>o.id===k)))showOpt=true;
+ $('#optSec').style.display=showOpt?'block':'none';
+ const hml=$('#hMargLbl');
+ if(hml)hml.textContent='Margen de la bisagra al córtex '+(MODE==='cor'&&hingeMed()?'medial':'lateral');
+ const ob=$('#caseObs');if(ob&&!ob.value&&!ob.dataset.init){ob.dataset.init='1';ob.value=ls(K_OBS)||'';ob.onchange=()=>ls(K_OBS,ob.value.trim()||null);}
+ renderModos();renderSyncSafe();renderStageBar();renderList();renderCur();renderResults();draw();if(window.renderCases)renderCases();}
+
+function place(p){
+ if(MODE==='cor'&&CORTSETS[curId]){
+  const kk=CORTSETS[curId];
+  P[kk]=(P[kk]||[]).slice(0,7);P[kk].push(p);P[curId]=p;
+  reviewing=false;delete skipped[curId];refreshAuto();renderAll();return;}
+ P[curId]=p;reviewing=false;delete skipped[curId];
+ if(curId==='hinge')delete P.hingeAuto;
+ if(curId==='entry')delete P.entryAuto;
+ if(MODE==='cor'&&stage()===3){
+  const L=planSteps(),i=L.findIndex(x=>x.id===curId);
+  if(curId!=='hinge'&&curId!=='entry')refreshAuto();else autoPlan();
+  const nx=L.slice(i+1).find(x=>!P[x.id]&&!skipped[x.id]);
+  if(nx)curId=nx.id;
+  renderAll();return;}
+ const L=stepsNow(),O=optsNow(),n=nextStep();
+ if(L.some(x=>x.id===curId)&&n>=0)curId=L[n].id;
+ else{const oi=O.findIndex(x=>x.id===curId);if(oi>=0&&oi<O.length-1&&!P[O[oi+1].id])curId=O[oi+1].id;}
+ renderAll();}
+
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('mousedown',e=>{
+ if(e.button===2&&DCM){e.preventDefault();wlDrag={x:e.clientX,y:e.clientY,c:wlC,w:wlW};return;}
+ const r=cv.getBoundingClientRect();drag={x:e.clientX,y:e.clientY,ox,oy};moved=0;});
+addEventListener('mouseup',e=>{if(wlDrag){wlDrag=null;return;}if(!drag)return;const r=cv.getBoundingClientRect();
+ if(moved<4&&img&&curId){
+  const p=toImg(e.clientX-r.left,e.clientY-r.top);
+  const tan={femMed:'femX',femLat:'femX',tibMed:'tibX',tibLat:'tibX'}[curId];
+  if(e.shiftKey&&tan){(P[tan]=P[tan]||[]).push(p);renderAll();}
+  else place(p);
+ }drag=null;});
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();
+ if(wlDrag&&DCM){const rg=(DCM.max-DCM.min)*DCM.slope||1;
+  wlW=Math.max(1,wlDrag.w+(e.clientX-wlDrag.x)*rg/700);
+  wlC=wlDrag.c+(e.clientY-wlDrag.y)*rg/700;
+  $('#wlCen').value=Math.round(wlC);$('#wlWid').value=Math.round(wlW);queueWL();return;}
+ mouse={sx:e.clientX-r.left,sy:e.clientY-r.top};
+ if(drag){moved=Math.max(moved,Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y));
+  if(moved>=4){ox=drag.ox+(e.clientX-drag.x);oy=drag.oy+(e.clientY-drag.y);}}
+ draw();});
+cv.addEventListener('mouseleave',()=>{mouse=null;$('#loupe').style.display='none';draw();});
+function zoomAt(mx,my,k){const ip=toImg(mx,my);
+ sc=Math.max(0.02,Math.min(80,sc*k));ox=mx-ip.x*sc;oy=my-ip.y*sc;draw();}
+function zoomTo(v){const w=cv.clientWidth/2,h=cv.clientHeight/2;zoomAt(w,h,v/sc);}
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!img)return;const r=cv.getBoundingClientRect();
+ let d=e.deltaY;if(e.deltaMode===1)d*=16;else if(e.deltaMode===2)d*=400;
+ const step=Math.max(Math.min(Math.abs(d),120),12)*Math.sign(d||1);
+ zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-step*0.0045));},{passive:false});
+cv.addEventListener('dblclick',e=>{if(!img)return;const r=cv.getBoundingClientRect();
+ zoomAt(e.clientX-r.left,e.clientY-r.top,e.shiftKey?0.5:2);});
+document.querySelectorAll('.zb').forEach(b=>{if(b.id==='simBtn')return;
+ b.onclick=()=>{if(!img)return;if(b.dataset.z==='fit'){fit();draw();}else zoomTo(+b.dataset.z);};});
+$('#simBtn').onclick=()=>{simOn=!simOn;renderAll();};
+addEventListener('keydown',e=>{
+ if(img&&(e.key==='+'||e.key==='=')){e.preventDefault();zoomTo(Math.min(80,sc*1.5));return;}
+ if(img&&(e.key==='-'||e.key==='_')){e.preventDefault();zoomTo(Math.max(0.02,sc/1.5));return;}
+ if(img&&(e.key==='0')){e.preventDefault();fit();draw();return;}
+ if(!P[curId])return;const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(!k)return;e.preventDefault();const d=e.shiftKey?0.25:1;
+ P[curId]={x:P[curId].x+k[0]*d,y:P[curId].y+k[1]*d};renderAll();});
+
+$('#undo').onclick=()=>{
+ if(MODE==='cor'&&CORTSETS[curId]&&P[CORTSETS[curId]]&&P[CORTSETS[curId]].length){
+  const kk=CORTSETS[curId];P[kk].pop();
+  if(!P[kk].length){delete P[kk];delete P[curId];}
+  else P[curId]=P[kk][P[kk].length-1];
+  refreshAuto();renderAll();return;}
+ if(P[curId]){delete P[curId];renderAll();return;}
+ const done=allNow().filter(s=>P[s.id]);if(!done.length)return;
+ const last=done[done.length-1];delete P[last.id];curId=last.id;renderAll();};
+$('#clear').onclick=()=>{if(MODE==='sag'){for(const k in SAGP)delete SAGP[k];}else{SETS[side]={};P=SETS[side];OST=null;skipped={};reviewing=false;}curId=stepsNow()[0].id;renderAll();};
+$('#togOpt').onclick=()=>{showOpt=!showOpt;$('#optSec').style.display=showOpt?'block':'none';};
+$('#calmm').oninput=renderResults;
+function setSide(v){side=v;P=SETS[v];
+ document.querySelectorAll('#sideSel button').forEach(x=>x.classList.toggle('on',x.dataset.s===v));
+ const n=nextStep();curId=n>=0?stepsNow()[n].id:stepsNow()[0].id;renderAll();}
+document.querySelectorAll('#sideSel button').forEach(b=>b.onclick=()=>setSide(b.dataset.s));
+
+
+function dropErr(m){const e=$('#dropErr');$('#busy').style.display='none';
+ if(!m){e.style.display='none';return;}
+ e.textContent=m;e.style.display='block';$('#drop').classList.remove('hide');}
+function busy(m){$('#dropErr').style.display='none';const b=$('#busy');
+ if(!m){b.style.display='none';return;}b.textContent=m;b.style.display='block';}
+function hidePicker(){$('#picker').style.display='none';}
+
+function hex16(buf){const b=new Uint8Array(buf,0,Math.min(16,buf.byteLength));
+ return [...b].map(x=>x.toString(16).padStart(2,'0')).join(' ');}
+function magic(buf){const b=new Uint8Array(buf,0,Math.min(16,buf.byteLength));
+ const is=(a,o)=>a.every((v,i)=>b[(o||0)+i]===v);
+ if(is([0x50,0x4b,0x03,0x04])||is([0x50,0x4b,0x05,0x06]))return 'zip';
+ if(is([0x89,0x50,0x4e,0x47]))return 'image';
+ if(is([0xff,0xd8,0xff]))return 'image';
+ if(is([0x47,0x49,0x46,0x38]))return 'image';
+ if(is([0x42,0x4d]))return 'image';
+ if(is([0x52,0x49,0x46,0x46]))return 'image';
+ if(is([0x25,0x50,0x44,0x46]))return 'pdf';
+ return 'other';}
+function hasDicm(buf){if(buf.byteLength<133)return false;
+ const b=new Uint8Array(buf,128,4);return b[0]===68&&b[1]===73&&b[2]===67&&b[3]===77;}
+
+function renderWL(){if(!DCM)return;img=renderDicom(DCM,wlC,wlW,wlInv);
+ $('#wlCenV').textContent=Math.round(wlC);$('#wlWidV').textContent=Math.round(wlW);draw();}
+function queueWL(){if(wlPending)return;wlPending=true;
+ requestAnimationFrame(()=>{wlPending=false;renderWL();});}
+
+function setupWL(){
+ const lo=DCM.min*DCM.slope+DCM.inter,hi=DCM.max*DCM.slope+DCM.inter,rg=Math.max(1,hi-lo);
+ const c=$('#wlCen'),w=$('#wlWid');
+ c.min=Math.round(lo-rg*0.2);c.max=Math.round(hi+rg*0.2);c.step=Math.max(1,Math.round(rg/2000));
+ w.min=1;w.max=Math.round(rg*1.5);w.step=Math.max(1,Math.round(rg/2000));
+ c.value=Math.round(wlC);w.value=Math.round(wlW);
+ c.oninput=()=>{wlC=+c.value;queueWL();};w.oninput=()=>{wlW=+w.value;queueWL();};
+ $('#wlAuto').onclick=()=>{const l=DCM.p1*DCM.slope+DCM.inter,h=DCM.p99*DCM.slope+DCM.inter;
+  wlW=Math.max(1,h-l);wlC=(h+l)/2;c.value=Math.round(wlC);w.value=Math.round(wlW);renderWL();};
+ $('#wlInv').onclick=()=>{wlInv=!wlInv;renderWL();};
+ const sp=DCM.mmPerPx?('<br>Escala '+DCM.mmPerPx.toFixed(4).replace('.',',')+' mm/px - '+DCM.spacingSource)
+  :'<br>Sin pixel spacing en la cabecera: calibra con un marcador.';
+ $('#dcmInfo').innerHTML=DCM.cols+' × '+DCM.rows+' px - '+DCM.bits+' bits - '+DCM.photo+'<br>'+DCM.tsName+sp+
+  (DCM.laterality?'<br>Lateralidad de la cabecera: '+(DCM.laterality==='D'?'derecha':'izquierda'):'');
+ $('#dcmSec').style.display='block';}
+
+function afterLoad(){
+ if(MODE==='sag'){for(const k in SAGP)delete SAGP[k];P=SAGP;}
+ else{SETS.D={};SETS.I={};P=SETS[side];}
+ simOn=false;OST=null;skipped={};reviewing=false;
+ curId=stepsNow()[0].id;hidePicker();busy(null);dropErr(null);
+ $('#drop').classList.add('hide');resize();fit();renderAll();}
+
+async function useDicom(ab){
+ DCM=await window.readDicom(ab);
+ wlC=DCM.wc;wlW=DCM.ww;wlInv=DCM.invert;
+ img=renderDicom(DCM,wlC,wlW,wlInv);setupWL();
+ if(DCM.laterality){side=DCM.laterality;P=SETS[side];
+  document.querySelectorAll('#sideSel button').forEach(b=>b.classList.toggle('on',b.dataset.s===side));}
+ afterLoad();}
+
+function usePlainImage(u8,mime){return new Promise((res,rej)=>{
+ const url=URL.createObjectURL(new Blob([u8],{type:mime||'image/png'}));
+ const i=new Image();
+ i.onload=()=>{DCM=null;$('#dcmSec').style.display='none';img=i;afterLoad();res();};
+ i.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('no es imagen'));};
+ i.src=url;});}
+
+async function loadOne(u8,name,mime){
+ const ab=u8.buffer.slice(u8.byteOffset,u8.byteOffset+u8.byteLength);
+ const kind=magic(ab);
+ if(kind==='pdf'){dropErr('Es un PDF, no una imagen DICOM. Pide el estudio en formato DICOM.');return;}
+ if(kind==='image'){try{await usePlainImage(u8,mime);return;}catch(e){}}
+ let dicomErr=null;
+ try{await useDicom(ab);return;}catch(e){dicomErr=e.message||String(e);}
+ try{await usePlainImage(u8,mime);return;}catch(e){}
+ dropErr('No se pudo leer «'+(name||'archivo')+'» ('+(u8.length/1048576).toFixed(1)+' MB).\n'+
+  (dicomErr||'')+'\nPreámbulo DICM: '+(hasDicm(ab)?'sí':'no')+'\nPrimeros bytes: '+hex16(ab));}
+
+const JUNK=/\.(exe|dll|jar|html?|js|css|ini|txt|xml|bat|sh|md|log|png|gif|ico|svg|pdf|db|dat)$/i;
+let ZIPENTRIES=null;
+
+async function loadZip(u8){
+ busy('Descomprimiendo el estudio…');
+ await new Promise(r=>setTimeout(r,30));
+ let files;
+ try{files=fflate.unzipSync(u8,{filter:f=>{
+   const n=f.name;
+   if(n.endsWith('/'))return false;
+   if(JUNK.test(n))return false;
+   if(f.originalSize<2048)return false;
+   return true;}});}
+ catch(e){dropErr('No se pudo descomprimir el ZIP: '+(e.message||e));return;}
+ const names=Object.keys(files);
+ if(!names.length){dropErr('El ZIP no contiene archivos de imagen reconocibles. Puede que traiga solo el visor; pide la exportación DICOM del estudio.');return;}
+ busy('Leyendo cabeceras…');await new Promise(r=>setTimeout(r,30));
+ const cand=[];
+ for(const n of names){
+  const d=files[n];
+  if(magic(d.buffer.slice(d.byteOffset,d.byteOffset+16))==='zip'){
+   try{const inner=fflate.unzipSync(d,{filter:f=>!f.name.endsWith('/')&&!JUNK.test(f.name)&&f.originalSize>2048});
+    for(const m in inner){const p=window.peekDicom(inner[m]);if(p)cand.push({name:n+' › '+m,data:inner[m],info:p});}
+    continue;}catch(e){}
+  }
+  const p=window.peekDicom(d);
+  if(p)cand.push({name:n,data:d,info:p});
+  else if(hasDicm(d.buffer.slice(d.byteOffset,d.byteOffset+Math.min(140,d.byteLength))))cand.push({name:n,data:d,info:null});
+ }
+ if(!cand.length){dropErr('El ZIP tiene '+names.length+' archivo(s) pero ninguno se pudo leer como DICOM.\nPrimeros nombres: '+names.slice(0,5).join(', '));return;}
+ cand.sort((a,b)=>((b.info?b.info.rows*b.info.cols:0)-(a.info?a.info.rows*a.info.cols:0)));
+ if(cand.length===1){await loadOne(cand[0].data,cand[0].name);return;}
+ ZIPENTRIES=cand;showPicker();}
+
+function showPicker(){
+ busy(null);dropErr(null);
+ const st=ZIPENTRIES[0].info&&ZIPENTRIES[0].info.study;
+ $('#pkHead').textContent=ZIPENTRIES.length+' imágenes en el estudio'+(st?' - '+st:'')+'. La telerradiografía suele ser la más grande, arriba.';
+ $('#pkList').innerHTML=ZIPENTRIES.map((c,i)=>{
+  const f=c.info;const dim=f?(f.cols+' × '+f.rows):'—';
+  const txt=f?[f.modality,f.series,f.bodyPart,f.laterality].filter(Boolean).join(' - '):'cabecera no legible';
+  const short=c.name.split('/').pop();
+  return '<div class="pk" data-i="'+i+'"><span class="d">'+dim+'</span><span class="s">'+
+   (txt||'sin descripción')+'</span><span class="n">'+short+'</span></div>';}).join('');
+ $('#picker').style.display='block';$('#drop').classList.remove('hide');
+ document.querySelectorAll('#pkList .pk').forEach(r=>r.onclick=async()=>{
+  const c=ZIPENTRIES[+r.dataset.i];busy('Decodificando…');
+  await new Promise(x=>setTimeout(x,30));await loadOne(c.data,c.name);});}
+$('#pkBack').onclick=()=>{hidePicker();dropErr(null);busy(null);};
+
+async function loadFile(f){
+ if(!f)return;dropErr(null);hidePicker();busy('Leyendo archivo…');
+ let buf;try{buf=await f.arrayBuffer();}catch(e){dropErr('No se pudo leer el archivo.');return;}
+ const u8=new Uint8Array(buf);
+ if(magic(buf)==='zip'||/\.zip$/i.test(f.name||'')){await loadZip(u8);return;}
+ busy(null);await loadOne(u8,f.name,f.type);}
+
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('mousedown',e=>{
+ if(e.button===2&&DCM){e.preventDefault();wlDrag={x:e.clientX,y:e.clientY,c:wlC,w:wlW};return;}
+ const r=cv.getBoundingClientRect();drag={x:e.clientX,y:e.clientY,ox,oy};moved=0;});
+addEventListener('mouseup',e=>{if(wlDrag){wlDrag=null;return;}if(!drag)return;const r=cv.getBoundingClientRect();
+ if(moved<4&&img&&curId){
+  const p=toImg(e.clientX-r.left,e.clientY-r.top);
+  const tan={femMed:'femX',femLat:'femX',tibMed:'tibX',tibLat:'tibX'}[curId];
+  if(e.shiftKey&&tan){(P[tan]=P[tan]||[]).push(p);renderAll();}
+  else place(p);
+ }drag=null;});
+cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();
+ if(wlDrag&&DCM){const rg=(DCM.max-DCM.min)*DCM.slope||1;
+  wlW=Math.max(1,wlDrag.w+(e.clientX-wlDrag.x)*rg/700);
+  wlC=wlDrag.c+(e.clientY-wlDrag.y)*rg/700;
+  $('#wlCen').value=Math.round(wlC);$('#wlWid').value=Math.round(wlW);queueWL();return;}
+ mouse={sx:e.clientX-r.left,sy:e.clientY-r.top};
+ if(drag){moved=Math.max(moved,Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y));
+  if(moved>=4){ox=drag.ox+(e.clientX-drag.x);oy=drag.oy+(e.clientY-drag.y);}}
+ draw();});
+cv.addEventListener('mouseleave',()=>{mouse=null;$('#loupe').style.display='none';draw();});
+function zoomAt(mx,my,k){const ip=toImg(mx,my);
+ sc=Math.max(0.02,Math.min(80,sc*k));ox=mx-ip.x*sc;oy=my-ip.y*sc;draw();}
+function zoomTo(v){const w=cv.clientWidth/2,h=cv.clientHeight/2;zoomAt(w,h,v/sc);}
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!img)return;const r=cv.getBoundingClientRect();
+ let d=e.deltaY;if(e.deltaMode===1)d*=16;else if(e.deltaMode===2)d*=400;
+ const step=Math.max(Math.min(Math.abs(d),120),12)*Math.sign(d||1);
+ zoomAt(e.clientX-r.left,e.clientY-r.top,Math.exp(-step*0.0045));},{passive:false});
+cv.addEventListener('dblclick',e=>{if(!img)return;const r=cv.getBoundingClientRect();
+ zoomAt(e.clientX-r.left,e.clientY-r.top,e.shiftKey?0.5:2);});
+document.querySelectorAll('.zb').forEach(b=>{if(b.id==='simBtn')return;
+ b.onclick=()=>{if(!img)return;if(b.dataset.z==='fit'){fit();draw();}else zoomTo(+b.dataset.z);};});
+$('#simBtn').onclick=()=>{simOn=!simOn;renderAll();};
+addEventListener('keydown',e=>{
+ if(img&&(e.key==='+'||e.key==='=')){e.preventDefault();zoomTo(Math.min(80,sc*1.5));return;}
+ if(img&&(e.key==='-'||e.key==='_')){e.preventDefault();zoomTo(Math.max(0.02,sc/1.5));return;}
+ if(img&&(e.key==='0')){e.preventDefault();fit();draw();return;}
+ if(!P[curId])return;const k={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+ if(!k)return;e.preventDefault();const d=e.shiftKey?0.25:1;
+ P[curId]={x:P[curId].x+k[0]*d,y:P[curId].y+k[1]*d};renderAll();});
+
+$('#undo').onclick=()=>{
+ if(MODE==='cor'&&CORTSETS[curId]&&P[CORTSETS[curId]]&&P[CORTSETS[curId]].length){
+  const kk=CORTSETS[curId];P[kk].pop();
+  if(!P[kk].length){delete P[kk];delete P[curId];}
+  else P[curId]=P[kk][P[kk].length-1];
+  refreshAuto();renderAll();return;}
+ if(P[curId]){delete P[curId];renderAll();return;}
+ const done=allNow().filter(s=>P[s.id]);if(!done.length)return;
+ const last=done[done.length-1];delete P[last.id];curId=last.id;renderAll();};
+$('#clear').onclick=()=>{if(MODE==='sag'){for(const k in SAGP)delete SAGP[k];}else{SETS[side]={};P=SETS[side];OST=null;skipped={};reviewing=false;}curId=stepsNow()[0].id;renderAll();};
+$('#togOpt').onclick=()=>{showOpt=!showOpt;$('#optSec').style.display=showOpt?'block':'none';};
+$('#calmm').oninput=renderResults;
+function setSide(v){side=v;P=SETS[v];
+ document.querySelectorAll('#sideSel button').forEach(x=>x.classList.toggle('on',x.dataset.s===v));
+ const n=nextStep();curId=n>=0?stepsNow()[n].id:stepsNow()[0].id;renderAll();}
+document.querySelectorAll('#sideSel button').forEach(b=>b.onclick=()=>setSide(b.dataset.s));
+
+
+$('#file').onchange=e=>loadFile(e.target.files[0]);
+const stageEl=$('#stage');
+['dragenter','dragover'].forEach(ev=>stageEl.addEventListener(ev,e=>{e.preventDefault();}));
+stageEl.addEventListener('drop',e=>{e.preventDefault();loadFile(e.dataTransfer.files[0]);});
+
+$('#copy').onclick=async()=>{const M=measure();if(!M)return;
+ const n=x=>x.toFixed(1).replace('.',',');
+ let t='ANALISIS DE ALINEACION CORONAL — '+(side==='D'?'Extremidad derecha':'Extremidad izquierda')+'\n';
+ t+='HKA '+n(M.HKA)+'° ('+(M.varus?'varo ':'valgo ')+n(Math.abs(180-M.HKA))+'°)\n';
+ t+='mLDFA '+n(M.mLDFA)+'°  [87 ± 3]\nmMPTA '+n(M.mMPTA)+'°  [85-90]\nJLCA '+f1(M.JLCA)+'°  [0-2]\n';
+ t+='Linea de carga '+(M.wbl===null?'—':M.wbl.toFixed(0)+' %')+' del ancho del platillo\n';
+ t+='MAD '+(M.mm?n(M.MAD*M.mm)+' mm':n(M.MAD)+' px')+' '+(M.MADmedial?'medial':'lateral')+'\n';
+ t+='aHKA '+f1(M.aHKA)+'°   MPTA+LDFA '+n(M.cpakJLO)+'°\n';
+ const A=M.akuma;
+ if(A.valid){t+='\nAKUMA — TD '+f1(A.TD)+'° / FD '+f1(A.FD)+'° / EAD '+f1(A.EAD)+'° / IAD '+f1(A.IAD)+'° / GD '+f1(A.GD)+'°\n';
+  t+='IAD '+fp(A.IADp)+' - EAD '+fp(A.EADp)+' - tibia '+fp(A.Tp)+' - femur '+fp(A.Fp)+'\n';
+  t+='Orientacion: '+A.route+' — '+A.why+'\n';}
+ const pl=M.plan;
+ if(pl&&pl.alphaUsed!==undefined){
+  const lbl={wbl:'linea de carga '+pl.val+' %',hka:'HKA '+pl.val+'°',mpta:'MPTA '+pl.val+'°',ldfa:'LDFA '+pl.val+'°',ang:pl.val+'° de correccion'}[pl.mode];
+  t+='\nPLANIFICACION — '+(TECH[pl.ost]?TECH[pl.ost].t:'')+', objetivo '+lbl+'\n';
+  t+='Correccion '+n(pl.alpha)+'° '+(pl.opening?'hacia valgo':'hacia varo')+', descuento JLCA '+n(pl.ded)+'°, angulo aplicado '+n(pl.alphaUsed)+'°\n';
+  if(pl.gapMm!==undefined)t+=((function(T){return (T.open?'Apertura ':'Base de la cuña ')+(T.med?'lateral':'medial');})(TECH[pl.ost]))+' '+n(pl.gapMm)+' mm (L '+pl.Lmm.toFixed(0)+' mm)\n';
+  t+=(pl.dfo?('LDFA resultante '+n(pl.postLDFA)):('MPTA resultante '+n(pl.postMPTA)))+'°, HKA resultante '+n(pl.postHKA)+'°, linea de carga '+(pl.postWBL===null?'—':pl.postWBL.toFixed(0)+' %')+'\n';}
+ const SG=measureSag();
+ if(SG){t+='\nPLANO SAGITAL — slope '+n(SG.PTS)+'°, PPTA '+n(SG.PPTA)+'°';
+  if(SG.CD!==undefined)t+=', Caton-Deschamps '+SG.CD.toFixed(2);
+  t+='\n';
+  if(SG.alpha>0){t+='Correccion de slope '+n(SG.alpha)+'° hasta '+SG.tgt+'°';
+   if(SG.gapMm!==undefined)t+=', cuna anterior '+n(SG.gapMm)+' mm';t+='\n';}}
+ t+='\nMedicion asistida sobre imagen cargada localmente. No sustituye la medicion en el PACS.\n';
+ try{await navigator.clipboard.writeText(t);$('#copied').style.display='block';setTimeout(()=>$('#copied').style.display='none',2200);}catch(err){}};
+
+window.__set=(k,p)=>{P[k]=p;renderAll();};
+
+function composeAnnotated(){
+ const M=measure();if(!img||!M)return null;
+ const W=img.width,H=img.height;
+ const c=document.createElement('canvas');c.width=W;c.height=H;
+ const x=c.getContext('2d');
+ x.drawImage(img,0,0,W,H);
+ const k=Math.max(1,Math.round(Math.max(W,H)/900));
+ const L=(a,b,col,w,dash)=>{x.save();x.strokeStyle=col;x.lineWidth=(w||1.6)*k;
+  if(dash)x.setLineDash(dash.map(v=>v*k));x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();x.restore();};
+ const ext=(a,b,e)=>{const u=V.unit(V.sub(b,a));return[V.sub(a,V.mul(u,e)),V.add(b,V.mul(u,e))];};
+ L(...ext(M.hip,M.notch,12*k),CLR.ax,1.8);
+ L(...ext(M.spines,M.talus,12*k),CLR.ax,1.8);
+ L(M.hip,M.talus,CLR.wbl,1.5,[7,6]);
+ L(...ext(M.femMed,M.femLat,22*k),CLR.fem,1.8);
+ L(...ext(M.tibMed,M.tibLat,22*k),CLR.tib,1.8);
+ x.save();x.strokeStyle=CLR.ax;x.lineWidth=1.2*k;x.setLineDash([4*k,4*k]);
+ x.beginPath();x.arc(M.hip.x,M.hip.y,M.hipR,0,7);x.stroke();x.restore();
+ if(M.widthOwn)L(M.wMed,M.wLat,'#5aa9ff',1.6);
+ const gw=wedgeGeom(M);
+ if(gw){
+  const CO=gw.open?'#3ddc97':'#f07a5c';
+  if(gw.open){L(gw.h,gw.e,'#ffffff',2);L(gw.e,gw.op,CO,2.2);}
+  else{
+   x.save();x.beginPath();x.moveTo(gw.h.x,gw.h.y);x.lineTo(gw.e.x,gw.e.y);x.lineTo(gw.opBone.x,gw.opBone.y);x.closePath();
+   x.fillStyle='rgba(240,122,92,.32)';x.fill();x.restore();
+   L(gw.h,gw.e,'#ffffff',2);L(gw.h,gw.opBone,'#ffffff',2);}}
+ const n=v=>v.toFixed(1).replace('.',',');
+ const lines=['HKA '+n(M.HKA)+'°','mLDFA '+n(M.mLDFA)+'°','mMPTA '+n(M.mMPTA)+'°',
+  'JLCA '+f1(M.JLCA)+'°','LC '+(M.wbl===null?'—':M.wbl.toFixed(0)+' %')]
+  .concat(gw?[wedgeLabel(gw)]:[]);
+ const fs=13*k,pad=8*k;
+ x.font='500 '+fs+'px ui-sans-serif,system-ui,sans-serif';
+ const wmax=Math.max(...lines.map(t=>x.measureText(t).width));
+ x.fillStyle='rgba(8,10,13,.78)';
+ x.fillRect(pad,pad,wmax+pad*2,lines.length*fs*1.45+pad*1.6);
+ x.fillStyle='#e7eaef';
+ lines.forEach((t,i)=>x.fillText(t,pad*2,pad*1.9+fs*(i+0.85)*1.45-fs*0.35));
+ return c;}
+
+$('#copyImg').onclick=async()=>{
+ const c=composeAnnotated();if(!c)return;
+ const note=$('#copied');
+ try{
+  const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+  note.textContent='Imagen copiada al portapapeles';note.style.display='block';
+  setTimeout(()=>note.style.display='none',2400);
+ }catch(e){
+  note.textContent='El navegador no dejó copiar la imagen. Usa una captura de pantalla.';
+  note.style.color='var(--wn)';note.style.display='block';
+  setTimeout(()=>{note.style.display='none';note.style.color='var(--ac)';},3500);}
+};
+
+/* ---------- informe A4 ---------- */
+function repLimbBox(M){
+ const xs=[M.hip.x,M.notch.x,M.spines.x,M.talus.x,M.femMed.x,M.femLat.x,M.tibMed.x,M.tibLat.x];
+ const pad=M.platW*0.7;
+ let x0=Math.min(...xs)-pad,x1=Math.max(...xs)+pad;
+ let y0=M.hip.y-M.hipR*2.4,y1=M.talus.y+M.platW*0.9;
+ x0=Math.max(0,x0);y0=Math.max(0,y0);
+ x1=Math.min(img.width,x1);y1=Math.min(img.height,y1);
+ return{x0,y0,w:x1-x0,h:y1-y0};}
+
+function reportCanvas(){
+ const M=measure();if(!M||!img)return null;
+ const W=1240,H=1754,c=document.createElement('canvas');
+ c.width=W;c.height=H;const x=c.getContext('2d');
+ x.fillStyle='#ffffff';x.fillRect(0,0,W,H);
+ const F=(sz,w)=>{x.font=(w||400)+' '+sz+'px ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif';};
+ const INK='#1b1f26',MU='#6b7382',LN='#d8dce3';
+ const name=($('#repName')&&$('#repName').value.trim())||'';
+ const d=new Date();
+ const fecha=String(d.getDate()).padStart(2,'0')+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+d.getFullYear();
+
+ x.fillStyle=INK;F(27,500);x.fillText('Planificación de osteotomía de rodilla',62,78);
+ F(15);x.fillStyle=MU;
+ x.fillText((side==='D'?'Extremidad derecha':'Extremidad izquierda')+(name?'     Caso '+name:'')+'     '+fecha,62,106);
+ x.strokeStyle=LN;x.lineWidth=1;x.beginPath();x.moveTo(62,126);x.lineTo(W-62,126);x.stroke();
+
+ /* imagen */
+ const b=repLimbBox(M),PW=372,PH=1180,PX=62,PY=156;
+ const k=Math.min(PW/b.w,PH/b.h),dw=b.w*k,dh=b.h*k,dx=PX+(PW-dw)/2,dy=PY;
+ x.save();x.beginPath();x.rect(dx,dy,dw,dh);x.clip();
+ x.fillStyle='#000';x.fillRect(dx,dy,dw,dh);
+ x.imageSmoothingQuality='high';
+ x.drawImage(img,b.x0,b.y0,b.w,b.h,dx,dy,dw,dh);
+ const T=p=>({x:dx+(p.x-b.x0)*k,y:dy+(p.y-b.y0)*k});
+ const ln=(a,bb,col,w,dash)=>{x.save();x.strokeStyle=col;x.lineWidth=w;if(dash)x.setLineDash(dash);
+  const A=T(a),B=T(bb);x.beginPath();x.moveTo(A.x,A.y);x.lineTo(B.x,B.y);x.stroke();x.restore();};
+ const ex=(a,bb,e)=>{const u=V.unit(V.sub(bb,a));return[V.sub(a,V.mul(u,e)),V.add(bb,V.mul(u,e))];};
+ ln(...ex(M.hip,M.notch,10),'#2bb37f',2);
+ ln(...ex(M.spines,M.talus,10),'#2bb37f',2);
+ ln(M.hip,M.talus,'#4a9eff',1.6,[8,6]);
+ ln(...ex(M.femMed,M.femLat,20),'#e2593c',2);
+ ln(...ex(M.tibMed,M.tibLat,20),'#e0a21e',2);
+ if(M.widthOwn){ln(M.wMed,M.wLat,'#4a9eff',2);
+  const nn=V.unit(V.sub(M.wLat,M.wMed));
+  for(const q of [M.wMed,M.wLat])
+   ln(V.add(q,{x:nn.y*6,y:-nn.x*6}),V.add(q,{x:-nn.y*6,y:nn.x*6}),'#4a9eff',2);}
+ const pl=M.plan;
+ if(pl&&pl.newTalus)ln(M.hip,pl.newTalus,'#b07cff',2,[6,5]);
+ if(pl&&pl.newHip)ln(M.hip,rot(M.talus,M.S.hinge,-pl.sign*pl.alphaUsed),'#b07cff',2,[6,5]);
+ for(const w of ['tibLat','tibMed','femLat','femMed']){
+  const ft=cortexFit(M,w);if(!ft)continue;
+  const poly=cortPoly(ft,M.platW*0.25);
+  for(let i=1;i<poly.length;i++)ln(poly[i-1],poly[i],'#4a9eff',1.8);}
+ const g=wedgeGeom(M);
+ if(g){
+  const CO=g.open?'#1f9d6b':'#d1532e';
+  if(g.open){
+   ln(g.h,g.e,'#ffffff',2.2);
+   ln(g.e,g.op,CO,2.4);
+   const nn=V.unit(V.sub(g.op,g.e));
+   for(const q of [g.e,g.op])
+    ln(V.add(q,{x:nn.y*5,y:-nn.x*5}),V.add(q,{x:-nn.y*5,y:nn.x*5}),CO,2.2);
+  }else{
+   const A=T(g.h),B=T(g.e),C=T(g.opBone);
+   x.save();x.beginPath();x.moveTo(A.x,A.y);x.lineTo(B.x,B.y);x.lineTo(C.x,C.y);x.closePath();
+   x.fillStyle='rgba(209,83,46,.35)';x.fill();
+   x.strokeStyle=CO;x.lineWidth=2;x.stroke();x.restore();
+   ln(g.h,g.e,'#ffffff',2.2);ln(g.h,g.opBone,'#ffffff',2.2);}
+  const hq=T(g.h);
+  x.save();x.strokeStyle='#ffffff';x.lineWidth=2.2;
+  x.beginPath();x.arc(hq.x,hq.y,5,0,7);x.stroke();x.restore();}
+ x.restore();
+ x.strokeStyle=LN;x.strokeRect(dx,dy,dw,dh);
+ F(11);x.fillStyle=MU;
+ x.fillText('verde ejes mecánicos, azul línea cadera-tobillo, rojo interlínea femoral, amarillo platillo',PX,PY+dh+20);
+ let leg='';
+ if(pl&&(pl.newTalus||pl.newHip))leg='morado eje corregido, blanco trazo de la osteotomía';
+ if(g)leg+=(leg?', ':'')+(g.open?'verde apertura planificada':'naranjo cuña a resecar');
+ if(leg)x.fillText(leg,PX,PY+dh+37);
+ if(g){F(12,600);x.fillStyle=g.open?'#1f9d6b':'#d1532e';
+  x.fillText(wedgeLabel(g),PX,PY+dh+58);F(11);x.fillStyle=MU;}
+
+ /* columna de datos */
+ let cx=500,cy=170;const cw=W-62-cx;
+ const H2=t=>{cy+=16;F(12,500);x.fillStyle=MU;x.fillText(t.toUpperCase(),cx,cy);
+  x.strokeStyle=LN;x.beginPath();x.moveTo(cx,cy+8);x.lineTo(cx+cw,cy+8);x.stroke();cy+=26;};
+ const R=(l,v,n2)=>{F(14);x.fillStyle=INK;x.fillText(l,cx,cy);
+  F(14,500);const tw=x.measureText(v).width;x.fillText(v,cx+cw-tw,cy);
+  if(n2){F(11);x.fillStyle=MU;const nw=x.measureText(n2).width;x.fillText(n2,cx+cw-tw-nw-10,cy);}
+  cy+=24;};
+ const P2=t=>{F(12);x.fillStyle=MU;
+  const words=t.split(' ');let line='';
+  for(const w of words){const test=line?line+' '+w:w;
+   if(x.measureText(test).width>cw){x.fillText(line,cx,cy);cy+=16;line=w;}else line=test;}
+  if(line){x.fillText(line,cx,cy);cy+=16;}cy+=6;};
+ const n=v=>v.toFixed(1).replace('.',',');
+
+ H2('Mediciones');
+ R('HKA',n(M.HKA)+'°',(M.varus?'varo ':'valgo ')+n(Math.abs(180-M.HKA))+'°');
+ R('mLDFA',n(M.mLDFA)+'°','87 ± 3');
+ R('mMPTA',n(M.mMPTA)+'°','85–90');
+ R('JLCA',f1(M.JLCA)+'°','0–2');
+ R('Punto de rodilla',M.kcUsed==='plateau'?'centro del platillo':'base de las espinas');
+ R('Línea de carga',M.wbl===null?'—':M.wbl.toFixed(0)+' %','0 medial, 100 lateral');
+ R('MAD',(M.mm?n(M.MAD*M.mm)+' mm':n(M.MAD)+' px'),M.MADmedial?'medial':'lateral');
+ R('JLO',n(M.jlo)+'°');
+ if(M.mm)P2('Escala '+M.mm.toFixed(4).replace('.',',')+' mm/px desde '+M.mmSrc+'.');
+ else P2('Imagen sin calibrar: los milímetros no están disponibles.');
+
+ const A=M.akuma;
+ H2('Reparto de la deformidad');
+ R('TD  87 − MPTA',f1(A.TD)+'°');R('FD  LDFA − 87',f1(A.FD)+'°');
+ R('EAD extraarticular',f1(A.EAD)+'°');R('IAD intraarticular',f1(A.IAD)+'°');
+ R('GD global',f1(A.GD)+'°');
+ R('IAD / EAD',fp(A.IADp)+'  /  '+fp(A.EADp));
+ R('Tibia / fémur del EAD',fp(A.Tp)+'  /  '+fp(A.Fp));
+ if(A.valid){const nm={UKA:'Solución intraarticular (UKA)',HTO:'Osteotomía tibial',
+  DFO:'Osteotomía femoral distal',DLO:'Osteotomía de doble nivel',GRIS:'Zona gris'};
+  F(14,500);x.fillStyle=INK;x.fillText(nm[A.route],cx,cy);cy+=20;P2(A.why);}
+ else P2('Sin ruta propuesta por el algoritmo.');
+
+ if(pl&&pl.alphaUsed!==undefined){
+  H2('Planificación');
+  R('Osteotomía',(TECH[pl.ost]?TECH[pl.ost].t:''));
+  const lbl={wbl:'línea de carga '+pl.val+' %',hka:'HKA '+pl.val+'°',mpta:'MPTA '+pl.val+'°',ldfa:'LDFA '+pl.val+'°',ang:pl.val+'° de corrección'}[pl.mode];
+  R('Objetivo',lbl);
+  R('Corrección',n(pl.alpha)+'°',pl.opening?'hacia valgo':'hacia varo');
+  if(pl.ded>0)R('Descuento por JLCA','−'+n(pl.ded)+'°');
+  R('Ángulo aplicado',n(pl.alphaUsed)+'°');
+  if(pl.gapMm!==undefined)R((function(T){return (T.open?'Apertura ':'Base de la cuña ')+(T.med?'lateral':'medial');})(TECH[pl.ost]),n(pl.gapMm)+' mm','L '+pl.Lmm.toFixed(0)+' mm');
+  if(pl.dfo)R('LDFA resultante',n(pl.postLDFA)+'°','85–90');
+  else R('MPTA resultante',n(pl.postMPTA)+'°','techo 94°');
+  R('HKA resultante',n(pl.postHKA)+'°');
+  R('Línea de carga lograda',pl.postWBL===null?'—':pl.postWBL.toFixed(0)+' %');
+  const sp=pl.split;
+  if(sp&&sp.needed){R('Reparto tibia / fémur',n(sp.aT)+'°  /  '+n(sp.aF)+'°',
+   'MPTA '+n(sp.postMPTA)+'°, LDFA '+n(sp.postLDFA)+'°');}
+  if(pl.dfo){
+   const T=TECH[pl.ost];
+   if(T.med&&M.S.adductor&&M.mm){
+    const u=V.unit(V.sub(M.notch,M.hip));
+    const d2=V.dot(V.sub(M.S.hinge,M.S.adductor),u)*M.mm;
+    R('Bisagra respecto al tubérculo',Math.abs(d2).toFixed(0)+' mm '+(d2>=0?'distal':'proximal'),'al nivel o distal');}
+   const rk=[];
+   if(pl.alphaUsed>7)rk.push('cuña de '+pl.alphaUsed.toFixed(1).replace('.',',')+'°');
+   if(pl.gapMm!==undefined&&pl.gapMm>7)rk.push('altura de '+pl.gapMm.toFixed(1).replace('.',',')+' mm');
+   if(rk.length)R('Riesgo de bisagra',rk.join(' y '),'sobre los valores del grupo sin fractura');}
+  const hc=M.hinge;
+  if(hc){const p1=hc.toJointMm!==undefined?hc.toJointMm.toFixed(0)+' mm':'—';
+   R('Bisagra bajo la interlínea',p1,'≥ 20 mm');
+   if(hc.toCortexMm!==undefined)R('Bisagra al córtex lateral',hc.toCortexMm.toFixed(0)+' mm','≥ 10 mm');
+   if(hc.vsFibMm!==undefined)R('Respecto al peroné',Math.abs(hc.vsFibMm).toFixed(0)+' mm '+(hc.cranial?'craneal':'caudal'));}
+ }
+
+ const SG=measureSag();
+ if(SG){H2('Plano sagital');
+  R('Slope tibial posterior',n(SG.PTS)+'°','hasta 12°');
+  R('PPTA',n(SG.PPTA)+'°','77–84');
+  if(SG.CD!==undefined)R('Caton-Deschamps',SG.CD.toFixed(2).replace('.',','),'0,6–1,2');
+  if(SG.alpha>0){R('Corrección de slope',n(SG.alpha)+'°','hasta '+SG.tgt+'°');
+   if(SG.gapMm!==undefined)R('Cuña anterior',n(SG.gapMm)+' mm');}}
+
+ const O=measure(SETS[side==='D'?'I':'D']);
+ if(O){H2('Contralateral');
+  R('HKA',n(O.HKA)+'°');R('mLDFA / mMPTA',n(O.mLDFA)+'°  /  '+n(O.mMPTA)+'°');
+  R('JLCA',f1(O.JLCA)+'°');}
+
+ if(cy<H-320){
+  const ny=Math.max(cy+24,H-430);
+  F(12,500);x.fillStyle=MU;x.fillText('NOTAS',cx,ny);
+  x.strokeStyle=LN;x.beginPath();x.moveTo(cx,ny+8);x.lineTo(cx+cw,ny+8);x.stroke();
+  x.strokeStyle='#e8ebef';
+  for(let i=1;i<=9;i++){const yy=ny+8+i*30;if(yy>H-120)break;
+   x.beginPath();x.moveTo(cx,yy);x.lineTo(cx+cw,yy);x.stroke();}}
+ x.strokeStyle=LN;x.beginPath();x.moveTo(62,H-96);x.lineTo(W-62,H-96);x.stroke();
+ F(11);x.fillStyle=MU;
+ x.fillText('Medición asistida sobre imagen cargada localmente. Herramienta de apoyo a la planificación y la docencia.',62,H-72);
+ x.fillText('No es un dispositivo médico y no sustituye la medición en el visor del PACS. La decisión clínica es del cirujano.',62,H-54);
+ return c;}
+
+function showReport(){
+ const c=reportCanvas();
+ const hold=$('#repHold');
+ if(!c){hold.innerHTML='<div class="note" style="color:var(--mu)">Completa las mediciones antes de generar el informe.</div>';}
+ else{c.style.width='min(840px, 100%)';c.style.height='auto';c.style.background='#fff';
+  c.style.boxShadow='0 8px 32px rgba(0,0,0,.45)';hold.innerHTML='';hold.appendChild(c);}
+ $('#repPane').style.display='block';}
+$('#repOpen').onclick=()=>{const cn=$('#caseName');if(cn&&cn.value&&!$('#repName').value)$('#repName').value=cn.value;showReport();};
+$('#repClose').onclick=()=>{$('#repPane').style.display='none';};
+$('#repName').oninput=()=>{if($('#repPane').style.display==='block')showReport();};
+$('#repCopy').onclick=async()=>{
+ const c=$('#repHold').querySelector('canvas');if(!c)return;
+ const m=$('#repMsg');
+ try{const blob=await new Promise(r=>c.toBlob(r,'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+  m.textContent='Informe copiado. Pégalo en Word o en la ficha y imprime desde ahí.';
+  m.style.color='var(--ac)';}
+ catch(e){m.textContent='El navegador no dejó copiar. Haz clic derecho sobre la hoja y usa «Copiar imagen».';
+  m.style.color='var(--wn)';}
+ setTimeout(()=>{m.textContent='';},4000);};
+
+/* ---------- detección de corticales ---------- */
+let SAMP=null,SAMPSRC=null;
+function sampler(){
+ if(DCM&&DCM.raw){
+  if(SAMPSRC==='dcm'&&SAMP)return SAMP;
+  SAMP={w:DCM.cols,h:DCM.rows,raw:DCM.raw,at(px,py){
+   const xi=Math.round(px),yi=Math.round(py);
+   if(xi<0||yi<0||xi>=this.w||yi>=this.h)return null;
+   return this.raw[yi*this.w+xi];}};
+  SAMPSRC='dcm';return SAMP;}
+ if(SAMP&&SAMPSRC===img)return SAMP;
+ if(!img)return null;
+ const c=document.createElement('canvas');c.width=img.width;c.height=img.height;
+ const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);
+ const d=g.getImageData(0,0,img.width,img.height).data;
+ SAMP={w:img.width,h:img.height,at(px,py){
+  const xi=Math.round(px),yi=Math.round(py);
+  if(xi<0||yi<0||xi>=this.w||yi>=this.h)return null;
+  return d[(yi*this.w+xi)*4];}};
+ SAMPSRC=img;return SAMP;}
+
+function corticalEdge(from,dir,maxPx){
+ const S=sampler();if(!S)return null;
+ const raw=[],pts=[];
+ for(let t=0;t<=maxPx;t+=1){
+  const p=V.add(from,V.mul(dir,t)),v=S.at(p.x,p.y);
+  if(v===null)break;raw.push(v);pts.push(p);}
+ if(raw.length<14)return null;
+ const sm=raw.map((v,i)=>{let a2=0,n2=0;
+  for(let k=-1;k<=1;k++){const j=i+k;if(j>=0&&j<raw.length){a2+=raw[j];n2++;}}return a2/n2;});
+ const d=[];for(let i=0;i<sm.length-1;i++)d.push(sm[i+1]-sm[i]);
+ let dmin=0;for(const v of d)if(v<dmin)dmin=v;
+ if(dmin>-6)return null;
+ const thr=0.45*dmin;
+ for(let i=3;i<d.length-2;i++){
+  if(d[i]<=thr&&(sm[i+2]<sm[i]-Math.abs(dmin)*0.6))return pts[i+1];}
+ return null;}
+
+function firstCortexOut(from,dir,maxPx,runPx){
+ /* recorre hacia afuera y devuelve el último píxel de hueso antes de la primera
+    salida sostenida. A diferencia de buscar el primer gradiente, no se frena en
+    los bordes internos; y a diferencia de buscar el borde más externo, no salta
+    al peroné. */
+ const S=sampler();if(!S)return null;
+ const raw=[],pts=[];
+ for(let t=0;t<=maxPx;t+=1){
+  const p=V.add(from,V.mul(dir,t)),v=S.at(p.x,p.y);
+  if(v===null)break;raw.push(v);pts.push(p);}
+ const n=raw.length;if(n<24)return null;
+ const srt=a=>a.slice().sort((x,y)=>x-y);
+ const tail=srt(raw.slice(Math.floor(n*0.78)));
+ const bg=tail[Math.floor(tail.length*0.5)];
+ const head=srt(raw.slice(0,Math.max(8,Math.floor(n*0.30))));
+ const bone=head[Math.floor(head.length*0.85)];
+ if(!(bone>bg+8))return null;
+ const thr=bg+0.42*(bone-bg);
+ const run=Math.max(4,Math.min(30,Math.round(runPx||8)));
+ for(let i=3;i<n-run;i++){
+  if(raw[i]<thr){
+   let out=true;
+   for(let k=i;k<i+run;k++)if(raw[k]>=thr){out=false;break;}
+   if(out)return pts[Math.max(0,i-1)];}}
+ return null;}
+
+function outerCortex(from,dir,maxPx){
+ const S=sampler();if(!S)return null;
+ const raw=[],pts=[];
+ for(let t=0;t<=maxPx;t+=1){
+  const p=V.add(from,V.mul(dir,t)),v=S.at(p.x,p.y);
+  if(v===null)break;raw.push(v);pts.push(p);}
+ const n=raw.length;if(n<24)return null;
+ const med=a=>{const b=a.slice().sort((x,y)=>x-y);return b[Math.floor(b.length/2)];};
+ const bg=med(raw.slice(Math.floor(n*0.85)));
+ const headSorted=raw.slice(0,Math.floor(n*0.45)).slice().sort((x,y)=>x-y);
+ const bone=headSorted[Math.floor(headSorted.length*0.9)];
+ if(!(bone>bg+8))return null;
+ const thr=bg+0.45*(bone-bg);
+ for(let i=n-5;i>=4;i--){
+  if(raw[i]>=thr){
+   let clear=true;
+   for(let k=i+1;k<Math.min(n,i+9);k++)if(raw[k]>=thr){clear=false;break;}
+   if(clear)return pts[i];}}
+ return null;}
+
+function solve3(Mx,R){
+ const A=[[Mx[0][0],Mx[0][1],Mx[0][2],R[0]],
+          [Mx[1][0],Mx[1][1],Mx[1][2],R[1]],
+          [Mx[2][0],Mx[2][1],Mx[2][2],R[2]]];
+ for(let i=0;i<3;i++){
+  let piv=i;for(let r=i+1;r<3;r++)if(Math.abs(A[r][i])>Math.abs(A[piv][i]))piv=r;
+  if(Math.abs(A[piv][i])<1e-9)return null;
+  const t=A[i];A[i]=A[piv];A[piv]=t;
+  for(let r=0;r<3;r++){if(r===i)continue;
+   const f=A[r][i]/A[i][i];for(let c2=i;c2<4;c2++)A[r][c2]-=f*A[i][c2];}}
+ return [A[0][3]/A[0][0],A[1][3]/A[1][1],A[2][3]/A[2][2]];}
+
+function cortFit(pts,A,B){
+ /* ajusta el filo del hueso en coordenadas del eje: con 2 puntos una recta,
+    con 3 o más una parábola, porque en la metáfisis la cortical se ensancha */
+ if(!pts||pts.length<2||!A||!B)return null;
+ const u=V.unit(V.sub(B,A)),n={x:-u.y,y:u.x};
+ const T=pts.map(p=>V.dot(V.sub(p,A),u)),D=pts.map(p=>V.dot(V.sub(p,A),n));
+ const m=pts.length;
+ let a=0,b=0,c=0;
+ const lin=()=>{b=(D[m-1]-D[0])/((T[m-1]-T[0])||1);a=D[0]-b*T[0];c=0;};
+ if(m===2)lin();
+ else{
+  const t0=T.reduce((x,y)=>x+y,0)/m,X=T.map(t=>t-t0);
+  let s0=0,s1=0,s2=0,s3=0,s4=0,r0=0,r1=0,r2=0;
+  for(let i=0;i<m;i++){const x=X[i],y=D[i],x2=x*x;
+   s0+=1;s1+=x;s2+=x2;s3+=x2*x;s4+=x2*x2;r0+=y;r1+=x*y;r2+=x2*y;}
+  const sol=solve3([[s0,s1,s2],[s1,s2,s3],[s2,s3,s4]],[r0,r1,r2]);
+  if(sol){const a0=sol[0],b0=sol[1],c0=sol[2];
+   a=a0-b0*t0+c0*t0*t0;b=b0-2*c0*t0;c=c0;}
+  else lin();}
+ const o={A,B,u,n,a,b,c,pts,
+  tOf(Q){return V.dot(V.sub(Q,A),u);},
+  ptAt(t){return V.add(V.add(A,V.mul(u,t)),V.mul(n,a+b*t+c*t*t));}};
+ o.at=Q=>o.ptAt(o.tOf(Q));
+ o.offTo=Q=>V.dot(V.sub(Q,o.at(Q)),n);
+ return o;}
+
+function cortPoly(fit,margin){
+ if(!fit)return [];
+ const T=fit.pts.map(p=>fit.tOf(p));
+ let lo=Math.min.apply(null,T)-(margin||0),hi=Math.max.apply(null,T)+(margin||0);
+ const out=[];for(let i=0;i<=16;i++)out.push(fit.ptAt(lo+(hi-lo)*i/16));
+ return out;}
+
+function edgeCandidates(from,dir,maxPx){
+ /* todos los bordes plausibles del recorrido, no solo el primero ni el último */
+ const S=sampler();if(!S)return [];
+ const raw=[],pts=[];
+ for(let t=0;t<=maxPx;t+=1){
+  const p=V.add(from,V.mul(dir,t)),v=S.at(p.x,p.y);
+  if(v===null)break;raw.push(v);pts.push(p);}
+ const n=raw.length;if(n<20)return [];
+ const sm=raw.map((v,i)=>{let a=0,c=0;
+  for(let k=-2;k<=2;k++){const j=i+k;if(j>=0&&j<n){a+=raw[j];c++;}}return a/c;});
+ const d=[];for(let i=0;i<n-1;i++)d.push(sm[i+1]-sm[i]);
+ let dmin=0;for(const v of d)if(v<dmin)dmin=v;
+ if(dmin>-4)return [];
+ const out=[];
+ for(let i=2;i<d.length-2;i++)
+  if(d[i]<=0.33*dmin&&d[i]<=d[i-1]&&d[i]<=d[i+1])out.push(pts[i+1]);
+ return out;}
+
+function tibLatCortex(M){
+ /* A la altura de la bisagra la cabeza del peroné se superpone a la tibia en la AP,
+    así que no hay ningún valle de partes blandas entre las dos: buscar la primera
+    salida del hueso devuelve el borde externo del peroné. Por eso se predice el
+    borde desde el ancho del platillo y se elige, entre los bordes detectados, el
+    más cercano a esa predicción. */
+ const ft=cortexFit(M,'tibLat');
+ if(ft){
+  const u0=V.unit(V.sub(M.talus,M.spines));
+  const H0=M.S.hinge||(M.mm?V.add(M.wLat,V.mul(u0,24/M.mm)):M.wLat);
+  return{p:ft.at(H0),src:'line',fit:ft,nPts:M.S.latCx.length};}
+ if(M.S.latCortex)return{p:M.S.latCortex,src:'user'};
+ if(!M.mm)return null;
+ const u=V.unit(V.sub(M.talus,M.spines)),lat=V.mul(M.medU,-1),px=v=>v/M.mm;
+ const H=M.S.hinge;
+ const dLvl=H?V.dot(V.sub(H,M.wLat),u):px(24);
+ const taper=Math.min(6,Math.max(0,0.18*dLvl*M.mm));
+ const pred=V.add(V.add(M.wLat,V.mul(u,dLvl)),V.mul(M.medU,px(taper)));
+ const base=footOn(pred,M.spines,M.talus);
+ const tol=M.widthOwn?8:14;
+ let best=null,bd=1e9;
+ for(const c of edgeCandidates(base,lat,Math.round(M.platW*1.6))){
+  const off=Math.abs(V.dot(V.sub(c,pred),M.medU)*M.mm);
+  if(off<tol&&off<bd){bd=off;best=c;}}
+ return best?{p:best,src:'detect'}:{p:pred,src:'geom'};}
+
+function autoLatCortex(M){
+ const r=tibLatCortex(M);
+ return r?{p:r.p,auto:r.src!=='user'&&r.src!=='line',src:r.src,fit:r.fit,nPts:r.nPts}:null;}
+
+function medialEntryTicks(M){
+ if(!M.mm)return [];
+ const u=V.unit(V.sub(M.talus,M.spines));
+ const ft=cortexFit(M,'tibMed');
+ const run=2/M.mm,span=Math.round(M.platW*1.3);
+ const out=[];
+ for(const cm of [3,3.5,4,4.5]){
+  const ref=V.add(M.tibMed,V.mul(u,cm*10/M.mm));
+  if(ft){out.push({cm,p:ft.at(ref),fit:true});continue;}
+  const base=footOn(ref,M.spines,M.talus);
+  let e=firstCortexOut(base,M.medU,span,run);
+  if(!e)e=corticalEdge(base,M.medU,Math.round(M.platW*0.9));
+  if(e)out.push({cm,p:e});}
+ return out;}
+
+/* ---------- zona segura de bisagra ---------- */
+function hingeGuide(M){
+ const S=M.S;
+ if(!M.mm)return null;
+ const u=V.unit(V.sub(M.talus,M.spines));
+ const n=V.unit(V.sub(M.tibMed,M.tibLat));
+ const px=mmv=>mmv/M.mm;
+ let lc=autoLatCortex(M);
+ if(!lc){const sg=suggestHinge(M);if(sg&&sg.cortex)lc={p:sg.cortex,auto:true};}
+ const R=lc?footOn(lc.p,M.tibMed,M.tibLat):null;
+ let aMin=px(20);
+ if(S.fibula){const dFib=V.dot(V.sub(S.fibula,M.tibLat),u);if(dFib>aMin)aMin=dFib;}
+ return{u,n,px,R,aMin,aMax:px(42),bMin:px(10),bMax:px(26)};}
+
+function drawHingeGuide(M){
+ const g=hingeGuide(M);if(!g||!g.R)return;
+ const {u,n,R,aMin,aMax,bMin,bMax}=g;
+ const c=(a,b)=>V.add(V.add(R,V.mul(u,a)),V.mul(n,b));
+ const quad=[c(aMin,bMin),c(aMax,bMin),c(aMax,bMax),c(aMin,bMax)].map(toScr);
+ ctx.save();
+ ctx.beginPath();ctx.moveTo(quad[0].x,quad[0].y);
+ for(let i=1;i<4;i++)ctx.lineTo(quad[i].x,quad[i].y);ctx.closePath();
+ ctx.fillStyle='rgba(61,220,151,.16)';ctx.fill();
+ ctx.strokeStyle='rgba(61,220,151,.75)';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.stroke();
+ ctx.restore();}
+
+function hingeReadout(p,M){
+ const g=hingeGuide(M);if(!g)return null;
+ const {u,n}=g;
+ const dJoint=V.dot(V.sub(p,M.tibLat),u)*M.mm;
+ const o={dJoint};
+ const lc2=autoLatCortex(M);
+ if(lc2)o.dCortex=V.dot(V.sub(p,lc2.p),n)*M.mm;
+ if(M.S.fibula)o.dFib=V.dot(V.sub(p,M.S.fibula),u)*M.mm;
+ o.ok=(dJoint>=20)&&(o.dCortex===undefined||o.dCortex>=10)&&(o.dFib===undefined||o.dFib>=0);
+ return o;}
+
+function updateHud(){
+ const el=$('#hudM');if(!el)return;
+ if(MODE!=='cor'||(curId!=='hinge'&&curId!=='entry')||!mouse||!img){el.style.display='none';return;}
+ const M=measure();if(!M){el.style.display='none';return;}
+ const pm=toImg(mouse.sx,mouse.sy);
+ if(isDFO()){
+  if(!M.mm){el.innerHTML='Calibra la imagen para ver las distancias en mm.';el.style.display='block';return;}
+  const T=tech(),uf=V.unit(V.sub(M.notch,M.hip));
+  if(curId==='entry'){
+   let t='';
+   if(M.S.hinge){const L=V.len(V.sub(M.S.hinge,pm))*M.mm;
+    t='L '+L.toFixed(0)+' mm   '+(2*L*Math.sin(0.5/DEG)).toFixed(2).replace('.',',')+' mm por grado';
+    t+='   <span style="color:'+(L>=35&&L<=95?'var(--ac)':'var(--wn)')+'">'+(L>=35&&L<=95?'largo razonable':'largo poco habitual')+'</span>';}
+   else t='Marca primero la bisagra para ver el largo del corte.';
+   el.innerHTML=t;el.style.display='block';return;}
+  const ref=T.med?M.S.adductor:M.S.latInflex;
+  const refName=T.med?'al tubérculo aductor':'a la inflexión lateral';
+  let t='';
+  if(ref){const d=V.dot(V.sub(pm,ref),uf)*M.mm;
+   t+='<span style="color:'+(d>=0?'var(--ac)':'var(--dg)')+'">'+Math.abs(d).toFixed(0)+' mm '+(d>=0?'distal ':'proximal ')+refName+'</span>';}
+  else t+='<span style="color:var(--mu)">marca el reparo de la bisagra para comprobar la altura</span>';
+  const axisPt=footOn(pm,M.hip,M.notch);
+  const outw=T.med?M.medU:V.mul(M.medU,-1);
+  const c=firstCortexOut(axisPt,outw,Math.round(95/M.mm),3/M.mm)||outerCortex(axisPt,outw,Math.round(95/M.mm));
+  if(c){const w=V.dot(V.sub(c,pm),outw)*M.mm;
+   const ok=w>=(T.med?7:5)&&w<=14;
+   t+='   <span style="color:'+(ok?'var(--ac)':'var(--wn)')+'">'+w.toFixed(0)+' mm del córtex '+(T.med?'medial':'lateral')+'</span>';}
+  el.innerHTML=t;el.style.display='block';return;}
+ if(curId==='entry'){
+  if(!M.mm){el.innerHTML='Calibra la imagen para ver las distancias en mm.';el.style.display='block';return;}
+  const u=V.unit(V.sub(M.talus,M.spines));
+  const dJ=V.dot(V.sub(pm,M.tibMed),u)*M.mm;
+  let t='<span style="color:'+(dJ>=30&&dJ<=45?'var(--ac)':'var(--wn)')+'">'+(dJ/10).toFixed(1).replace('.',',')+' cm bajo la interlínea medial</span>';
+  if(M.S.hinge){const L=V.len(V.sub(M.S.hinge,pm))*M.mm;
+   t+='   L '+L.toFixed(0)+' mm   '+(2*L*Math.sin(0.5/DEG)).toFixed(2).replace('.',',')+' mm por grado';}
+  el.innerHTML=t;el.style.display='block';return;}
+ const r=hingeReadout(pm,M);
+ if(!r){el.innerHTML='Calibra la imagen para ver las distancias de la bisagra en mm.';el.style.display='block';return;}
+ const f=v=>(v>=0?'':'−')+Math.abs(v).toFixed(0);
+ let t='<span style="color:'+(r.dJoint>=20?'var(--ac)':'var(--dg)')+'">'+f(r.dJoint)+' mm bajo el platillo lateral</span>';
+ if(r.dCortex!==undefined)t+='   <span style="color:'+(r.dCortex>=10?'var(--ac)':'var(--dg)')+'">'+f(r.dCortex)+' mm del córtex</span>';
+ if(r.dFib!==undefined)t+='   <span style="color:'+(r.dFib>=0?'var(--ac)':'var(--dg)')+'">'+(r.dFib>=0?f(r.dFib)+' mm bajo':f(-r.dFib)+' mm sobre')+' la punta del peroné</span>';
+ el.innerHTML=t;el.style.display='block';}
+
+/* ---------- bisagra sugerida ---------- */
+function suggestHinge(M){
+ if(!M.mm)return{err:'Sin calibración no puedo proponer la bisagra en milímetros.'};
+ const u=V.unit(V.sub(M.talus,M.spines));
+ const lat=V.mul(M.medU,-1);
+ const px=v=>v/M.mm;
+ const platMm=M.platW*M.mm;
+ if(platMm<40||platMm>120)return{err:'El ancho del platillo da '+platMm.toFixed(0)+' mm, fuera de lo plausible. Revisa la calibración o los dos puntos del platillo antes de fiarte de la sugerencia.'};
+ const mIn=parseFloat((($('#hMargin')||{}).value));
+ const wMm=isFinite(mIn)&&mIn>=5?mIn:Math.max(12,0.13*platMm);
+ let dMm=24;
+ if(M.S.fibula){
+  const dFib=V.dot(V.sub(M.S.fibula,M.wLat),u)*M.mm;
+  dMm=Math.min(38,Math.max(20,dFib+4));}
+ const latLevel=V.add(M.wLat,V.mul(u,px(dMm)));
+ const base=V.add(V.mid(M.tibMed,M.tibLat),V.mul(u,px(dMm)));
+ const S2=sampler();
+ const lc=tibLatCortex(Object.assign({},M,{S:Object.assign({},M.S,{hinge:latLevel})}));
+ const cortex=lc?lc.p:null,geometric=!cortex;
+ const p=geometric?V.add(latLevel,V.mul(M.medU,px(Math.max(wMm+5,0.20*platMm))))
+                  :V.add(cortex,V.mul(M.medU,px(wMm)));
+ if(S2){
+  const vp=S2.at(p.x,p.y),vmid=S2.at(base.x,base.y),vout=S2.at(base.x+lat.x*px(platMm),base.y+lat.y*px(platMm));
+  if(vp!==null&&vmid!==null&&vout!==null&&vmid>vout){
+   if(vp<vout+0.35*(vmid-vout))
+    return{err:'El punto calculado cae fuera del hueso. Revisa que los puntos medial y lateral del platillo no estén invertidos, y márcala a mano por ahora.'};}}
+ const toJoint=distToLine(p,M.tibMed,M.tibLat)*M.mm;
+ const toCortex=cortex?V.dot(V.sub(p,cortex),M.medU)*M.mm:null;
+ let vsFib=null;
+ if(M.S.fibula)vsFib=V.dot(V.sub(p,M.S.fibula),u)*M.mm;
+ return{p,cortex,geometric,toJoint,toCortex,vsFib,wMm,dMm};}
+
+function drawSuggestedHinge(M){
+ const sg=suggestHinge(M);if(!sg||!sg.p)return;
+ const q=toScr(sg.p);
+ ctx.save();
+ ctx.strokeStyle='#b07cff';ctx.lineWidth=1.8;ctx.setLineDash([4,3]);
+ ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.stroke();
+ ctx.setLineDash([]);
+ ctx.beginPath();ctx.moveTo(q.x-5,q.y);ctx.lineTo(q.x+5,q.y);
+ ctx.moveTo(q.x,q.y-5);ctx.lineTo(q.x,q.y+5);ctx.stroke();
+ ctx.fillStyle='#b07cff';ctx.font='500 11px ui-sans-serif,system-ui,sans-serif';
+ ctx.fillText('sugerida',q.x+13,q.y+4);
+ ctx.restore();}
+
+function suggestEntry(M){
+ if(!M||!M.mm||!M.S.hinge)return null;
+ const px=v=>v/M.mm;
+ if(!isDFO()){
+  const t=medialEntryTicks(M);
+  const pick=t.find(x=>x.cm===3.5)||t[0];
+  return pick?pick.p:null;}
+ const u=V.unit(V.sub(M.notch,M.hip));
+ const dir=hingeMed()?V.mul(M.medU,-1):M.medU;   /* hacia el lado opuesto a la bisagra */
+ const axisPt=footOn(M.S.hinge,M.hip,M.notch);
+ const base=V.add(axisPt,V.mul(u,-px(14)));
+ const ftE=cortexFit(M,hingeMed()?'femLat':'femMed');
+ if(ftE){const q=ftE.at(base);
+  const L0=V.len(V.sub(q,M.S.hinge))*M.mm;
+  if(L0>=25&&L0<=120)return q;}
+ const e=firstCortexOut(base,dir,Math.round(px(95)),px(3))||outerCortex(base,dir,Math.round(px(95)));
+ if(!e)return null;
+ const L=V.len(V.sub(e,M.S.hinge))*M.mm;
+ if(L<25||L>120)return null;
+ return e;}
+
+/* ---------- bisagra femoral ---------- */
+function femScale(M){return M.mm;}
+function suggestHingeDFO(M){
+ const ost=osteoType(),low=hingeMed();
+ if(!M.mm)return{err:'Sin calibración no puedo proponer la bisagra en milímetros.'};
+ const ref=low?M.S.adductor:M.S.latInflex;
+ if(!ref)return{err:low?'Marca el margen proximal del tubérculo aductor en las referencias femorales.'
+                      :'Marca el punto de inflexión del fémur distal lateral en las referencias femorales.'};
+ const px=v=>v/M.mm;
+ const u=V.unit(V.sub(M.notch,M.hip));            /* eje femoral, hacia distal */
+ const inw=low?V.mul(M.medU,-1):M.medU;           /* desde la cortical hacia dentro */
+ const mIn=parseFloat((($('#hMargin')||{}).value));
+ const wMm=isFinite(mIn)&&mIn>=4?mIn:(low?9:7);
+ const dMm=5;                                      /* distal a la referencia */
+ const base=V.add(ref,V.mul(u,px(dMm)));
+ const outw=low?M.medU:V.mul(M.medU,-1);
+ let cortex=null,cortSrc='detect';
+ const ftH=cortexFit(M,low?'femMed':'femLat');
+ if(ftH){cortex=ftH.at(base);cortSrc='line';}
+ else{
+  const S2=sampler();
+  if(S2){
+   const axisBase=footOn(base,M.hip,M.notch);
+   const c=firstCortexOut(axisBase,outw,Math.round(px(95)),px(3))||outerCortex(axisBase,outw,Math.round(px(95)));
+   if(c){const off=V.len(V.sub(c,base))*M.mm;if(off<45)cortex=c;}}}
+ const p=cortex?V.add(cortex,V.mul(inw,px(wMm))):V.add(base,V.mul(inw,px(wMm)));
+ const vsRef=V.dot(V.sub(p,ref),u)*M.mm;
+ return{p,cortex,cortSrc,vsRef,wMm,dMm,low,ref};}
+
+function drawDFOZone(M){
+ const sg=suggestHingeDFO(M);if(!sg||!sg.p)return;
+ const low=sg.low;
+ const u=V.unit(V.sub(M.notch,M.hip)),inw=low?V.mul(M.medU,-1):M.medU;
+ const px=v=>v/M.mm;
+ const anchor=sg.cortex||sg.ref;
+ const c=(a,b)=>V.add(V.add(V.add(sg.ref,V.mul(u,px(a))),V.mul(inw,px(b))),
+                      V.mul(inw,sg.cortex?V.dot(V.sub(sg.cortex,sg.ref),inw):0));
+ const q=[c(0,3),c(12,3),c(12,15),c(0,15)].map(toScr);
+ ctx.save();
+ ctx.beginPath();ctx.moveTo(q[0].x,q[0].y);for(let i=1;i<4;i++)ctx.lineTo(q[i].x,q[i].y);ctx.closePath();
+ ctx.fillStyle='rgba(61,220,151,.10)';ctx.fill();
+ ctx.strokeStyle='rgba(61,220,151,.8)';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.stroke();
+ ctx.restore();
+ const r=toScr(sg.ref);
+ ctx.save();ctx.strokeStyle='rgba(240,180,41,.8)';ctx.lineWidth=1;ctx.setLineDash([5,5]);
+ ctx.beginPath();ctx.moveTo(r.x-60,r.y);ctx.lineTo(r.x+60,r.y);ctx.stroke();ctx.restore();}
+
+function drawSuggestedHingeDFO(M){
+ const sg=suggestHingeDFO(M);if(!sg||!sg.p)return;
+ const q=toScr(sg.p);
+ ctx.save();ctx.strokeStyle='#b07cff';ctx.lineWidth=1.8;ctx.setLineDash([4,3]);
+ ctx.beginPath();ctx.arc(q.x,q.y,9,0,7);ctx.stroke();ctx.setLineDash([]);
+ ctx.beginPath();ctx.moveTo(q.x-5,q.y);ctx.lineTo(q.x+5,q.y);
+ ctx.moveTo(q.x,q.y-5);ctx.lineTo(q.x,q.y+5);ctx.stroke();
+ ctx.fillStyle='#b07cff';ctx.font='500 11px ui-sans-serif,system-ui,sans-serif';
+ ctx.fillText('sugerida',q.x+13,q.y+4);ctx.restore();}
+
+/* ---------- plano sagital ---------- */
+function stash(){VIEW[MODE]={img,DCM,sc,ox,oy,wlC,wlW,wlInv,curId};}
+function unstash(m){const v=VIEW[m]||{};
+ img=v.img||null;DCM=v.DCM||null;sc=v.sc||1;ox=v.ox||0;oy=v.oy||0;
+ wlC=v.wlC||0;wlW=v.wlW||1;wlInv=!!v.wlInv;
+ P=(m==='sag')?SAGP:SETS[side];
+ curId=v.curId||stepsNow()[0].id;}
+function setMode(m){
+ if(m===MODE)return;
+ if(m==='sag'&&!sagAdded){sagAdded=true;$('#sagTab').textContent='Sagital';}
+ stash();MODE=m;unstash(m);simOn=false;
+ document.querySelectorAll('#modeSel button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+ $('#sideSel').style.display=(m==='cor')?'':'none';
+ $('#drop').classList.toggle('hide',!!img);
+ if(img){if(DCM)setupWL();else $('#dcmSec').style.display='none';}
+ else{$('#dcmSec').style.display='none';hidePicker();dropErr(null);}
+ $('#dropTitle').textContent=(m==='sag')?'Carga la radiografía lateral':'Carga la telerradiografía';
+ $('#subT').textContent=(m==='sag')?'slope y altura rotuliana sobre lateral estricta':'análisis coronal sobre telerradiografía';
+ resize();renderAll();}
+document.querySelectorAll('#modeSel button').forEach(b=>b.onclick=()=>setMode(b.dataset.m));
+
+function measureSag(){
+ const S=SAGP;
+ if(!S.ax1||!S.ax2||!S.ant||!S.post)return null;
+ const axis=V.sub(S.ax2,S.ax1),u=V.unit(axis);
+ const plat=V.sub(S.post,S.ant);
+ let a=angBetween(axis,plat);if(a>90)a=180-a;
+ const mag=90-a;
+ const along=V.dot(plat,u);
+ const PTS=along>0?mag:-mag;
+ const o={PTS,PPTA:90-PTS,axis,u};
+ if(S.patInf&&S.patSup&&S.tibCorner){
+  const AP=V.len(V.sub(S.patSup,S.patInf)),AT=V.len(V.sub(S.patInf,S.tibCorner));
+  if(AP>1)o.CD=AT/AP;}
+ let mm=null;if(DCM&&DCM.mmPerPx)mm=DCM.mmPerPx;o.mm=mm;
+ const tgt=parseFloat(($('#sagTgt')||{}).value||8);
+ o.tgt=tgt;o.alpha=Math.max(0,PTS-tgt);
+ if(S.sHinge&&S.sEntry){const L=V.len(V.sub(S.sHinge,S.sEntry));o.Lpx=L;
+  o.gapPx=2*L*Math.sin(o.alpha/2/DEG);
+  if(mm){o.Lmm=L*mm;o.gapMm=o.gapPx*mm;}}
+ return o;}
+
+function drawSag(){
+ const S=SAGP,M=measureSag();
+ if(S.ax1&&S.ax2)seg(...lineThrough(S.ax1,S.ax2,40),CLR.ax,1.6);
+ if(S.ant&&S.post)seg(...lineThrough(S.ant,S.post,18),CLR.tib,1.6);
+ if(M){const mid=V.mid(S.ant,S.post),n={x:-M.u.y,y:M.u.x};
+  const L=V.len(V.sub(S.post,S.ant))*0.8;
+  seg(V.sub(mid,V.mul(n,L)),V.add(mid,V.mul(n,L)),'#5aa9ff',1.2,[5,4]);}
+ if(S.patInf&&S.patSup)seg(S.patInf,S.patSup,CLR.fem,1.6);
+ if(S.patInf&&S.tibCorner)seg(S.patInf,S.tibCorner,CLR.tgt,1.6);
+ if(S.sHinge&&S.sEntry){seg(S.sHinge,S.sEntry,'#ffffff',1.4);
+  if(M&&M.alpha>0){const op=rot(S.sEntry,S.sHinge,-Math.sign(V.cross(V.sub(S.sEntry,S.sHinge),M.u)||1)*M.alpha);
+   seg(S.sHinge,op,'#ffffff',1.4,[4,3]);}}}
+
+function renderSag(){
+ ['#akuSec','#plnSec','#cmpSec','#resSec'].forEach(k=>{const e=$(k);if(e)e.style.display='none';});
+ $('#sagSec').style.display='block';
+ const M=measureSag();
+ if(!M){$('#sag').innerHTML='<div class="note" style="margin:0">Marca los 4 puntos del eje y del platillo para obtener el slope. Este módulo es opcional: el plano coronal sigue completo en su pestaña.</div>';
+  $('#expSec').style.display='none';return;}
+ const n=x=>x.toFixed(1).replace('.',',');
+ const ok=M.PTS<=12,warn=M.PTS<=14;
+ let h=ml(flag(ok,warn)+'Slope tibial posterior',n(M.PTS)+'°','normal hasta 12°');
+ h+=ml('PPTA',n(M.PPTA)+'°','Paley 77–84°');
+ if(M.CD!==undefined){const cdok=M.CD>=0.6&&M.CD<=1.2;
+  h+=ml(flag(cdok,M.CD>=0.5&&M.CD<=1.3)+'Caton-Deschamps',M.CD.toFixed(2).replace('.',','),
+   M.CD>1.2?'rótula alta':(M.CD<0.6?'rótula baja':'normal 0,6–1,2'));}
+ else h+='<div class="note">Marca los tres puntos de altura rotuliana para el índice de Caton-Deschamps.</div>';
+ if(M.PTS>12)h+='<div class="verdict dg"><div class="vt">Slope aumentado</div><div class="vd">Por encima de 12° se considera patológico y es un factor de fallo de la plastia de LCA. Una osteotomía anterior de cierre está sobre la mesa.</div></div>';
+ else if(M.PTS>9)h+='<div class="verdict wn"><div class="vt">Slope sobre 9°</div><div class="vd">Un ensayo multicéntrico asoció pivot shift de alto grado con slope mayor de 9°. Pésalo si hay inestabilidad o revisión de LCA.</div></div>';
+ h+='<div style="margin-top:13px;padding-top:11px;border-top:1px solid var(--ln)">';
+ h+='<label class="fld">Slope objetivo<select id="sagTgt">'+
+  [['5','5°'],['8','8°'],['10','10° - umbral de Kayaalp']].map(o=>'<option value="'+o[0]+'"'+(String(M.tgt)===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>';
+ if(M.alpha<=0)h+='<div class="note">El slope ya está en el objetivo o por debajo: no hay cuña que planificar.</div>';
+ else{
+  h+=ml('Corrección',n(M.alpha)+'°','de '+n(M.PTS)+'° a '+M.tgt+'°');
+  if(M.gapMm!==undefined)h+=ml('Base de la cuña anterior',n(M.gapMm)+' mm','L = '+M.Lmm.toFixed(0)+' mm');
+  else if(M.gapPx!==undefined)h+=ml('Base de la cuña anterior',n(M.gapPx)+' px','falta calibración');
+  else h+='<div class="note">Marca la bisagra posterior y el córtex anterior para la altura de la cuña.</div>';}
+ h+='</div>';
+ const C=measure(SETS[side]);
+ if(C)h+='<div class="note">Recuerda que una osteotomía tibial medial de apertura aislada sube el slope unos 2° de promedio. Si vas a corregir también el varo, planifica la corrección biplanar en vez de sumarlas por separado.</div>';
+ h+='<div class="note">El slope exige una lateral estricta con los cóndilos superpuestos; una rotación de pocos grados lo cambia varios grados.</div>';
+ $('#sag').innerHTML=h;
+ const t=$('#sagTgt');if(t)t.onchange=renderAll;
+ $('#expSec').style.display='none';
+}
+
+/* ---------- casos guardados y validación ---------- */
+const KEY='kop.cases.v1';
+function casesLoad(){try{return JSON.parse(localStorage.getItem(KEY)||'[]');}catch(e){return [];}}
+function casesSave(a){try{localStorage.setItem(KEY,JSON.stringify(a));return true;}catch(e){return false;}}
+function snap(M){return M?{ost:osteoType(),HKA:+M.HKA.toFixed(1),mLDFA:+M.mLDFA.toFixed(1),mMPTA:+M.mMPTA.toFixed(1),
+ JLCA:+M.JLCA.toFixed(1),wbl:M.wbl===null?null:+M.wbl.toFixed(0)}:null;}
+
+function renderCases(){
+ const sec=$('#casesSec');if(!sec)return;
+ const list=casesLoad();
+ sec.style.display=(img||list.length)?'block':'none';
+ $('#caseList').innerHTML=list.length?list.map((c,i)=>
+  '<div class="cr"><span class="nm">'+c.name+'</span><span class="dt">'+c.date+'</span>'+
+  '<button data-a="load" data-i="'+i+'" title="Cargar marcado">cargar</button>'+
+  '<button data-a="del" data-i="'+i+'" title="Borrar">✕</button></div>').join('')
+  :'<div class="note" style="margin:0">Todavía no hay casos guardados.</div>';
+ $('#caseList').insertAdjacentHTML('beforeend','<div class="note">Se guardan en este navegador, no en un servidor. Aun así usa un código, nunca nombre ni RUT: cualquiera que use este equipo puede leerlos.</div>');
+ $('#caseList').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  const a=casesLoad(),i=+b.dataset.i;
+  if(b.dataset.a==='del'){a.splice(i,1);casesSave(a);renderCases();return;}
+  const c=a[i];
+  if(!img){alert('Carga primero la imagen de ese caso y vuelve a pulsar cargar.');return;}
+  SETS.D=c.sets.D||{};SETS.I=c.sets.I||{};P=SETS[side];
+  skipped={};reviewing=false;
+  const savedOst=c.ost||(c.m&&c.m.D&&c.m.D.ost)||(c.m&&c.m.I&&c.m.I.ost)||null;
+  OST=savedOst&&TECH[savedOst]?savedOst:null;
+  if(OST)setTech(OST);
+  const n=nextStep();curId=n>=0?stepsNow()[n].id:(OST?nextPlanStep():stepsNow()[0].id);renderAll();});
+}
+function doSaveCaseQuiet(){
+ const A=measure(SETS.D),B=measure(SETS.I);
+ if(!A&&!B)return;
+ const name=(($('#caseAlias')||{}).value||'').trim()||(($('#caseName')||{}).value||'').trim()||('caso '+(casesLoad().length+1));
+ let fila=null;try{fila=filaDatos();}catch(e){}
+ const list=casesLoad();
+ const i=fila?list.findIndex(c=>c.fila&&c.fila.id===fila.id):-1;
+ const reg={name,date:new Date().toISOString().slice(0,10),ost:OST||null,modo:APPMODE,fila,
+  sets:JSON.parse(JSON.stringify(SETS)),m:{D:snap(A),I:snap(B)},ref:{D:{},I:{}}};
+ if(i>=0){reg.ref=list[i].ref||{D:{},I:{}};list[i]=reg;}else list.unshift(reg);
+ casesSave(list);renderCases();}
+window.doSaveCaseQuiet=doSaveCaseQuiet;
+
+function doSaveCase(){
+ const name=($('#caseName').value||'').trim()||(($('#caseAlias')||{}).value||'').trim()||('caso '+(casesLoad().length+1));
+ const A=measure(SETS.D),B=measure(SETS.I);
+ if(!A&&!B){alert('Marca al menos una extremidad completa antes de guardar.');return;}
+ const list=casesLoad();
+ let fila=null;try{fila=filaDatos();}catch(e){}
+ if(fila&&!fila.seudonimo)fila.seudonimo=name;
+ list.unshift({name,date:new Date().toISOString().slice(0,10),ost:OST||null,
+  modo:APPMODE,fila,
+  sets:JSON.parse(JSON.stringify(SETS)),
+  m:{D:snap(A),I:snap(B)},ref:{D:{},I:{}}});
+ if(!casesSave(list)){alert('El navegador no permitió guardar (modo privado o almacenamiento lleno).');return;}
+ $('#caseName').value='';renderCases();}
+
+const VPAR=[['HKA','HKA'],['mLDFA','mLDFA'],['mMPTA','mMPTA'],['JLCA','JLCA']];
+function renderVal(){
+ const list=casesLoad();
+ if(!list.length){$('#valBody').innerHTML='<div class="note">No hay casos guardados. Marca una telemetría, ponle un identificador y pulsa Guardar.</div>';return;}
+ let h='<table class="vt"><tr><th class="l">Caso</th><th class="l">Lado</th>';
+ for(const [k,lab] of VPAR)h+='<th>'+lab+'</th><th>ref</th><th>dif</th>';
+ h+='</tr>';
+ const diffs={};VPAR.forEach(([k])=>diffs[k]=[]);
+ list.forEach((c,ci)=>{
+  for(const sd of ['D','I']){
+   const m=c.m&&c.m[sd];if(!m)continue;
+   h+='<tr><td class="l">'+c.name+'</td><td class="l">'+(sd==='D'?'der':'izq')+'</td>';
+   for(const [k] of VPAR){
+    const ref=c.ref&&c.ref[sd]?c.ref[sd][k]:null;
+    const d=(ref!==null&&ref!==undefined&&ref!=='')?(m[k]-parseFloat(ref)):null;
+    if(d!==null&&isFinite(d))diffs[k].push(d);
+    h+='<td>'+m[k].toFixed(1).replace('.',',')+'</td>'+
+       '<td><input data-c="'+ci+'" data-s="'+sd+'" data-k="'+k+'" value="'+(ref===null||ref===undefined?'':ref)+'"></td>'+
+       '<td style="color:'+(d===null?'var(--mu)':(Math.abs(d)>2?'var(--wn)':'var(--ac)'))+'">'+(d===null?'—':(d>=0?'+':'−')+Math.abs(d).toFixed(1).replace('.',','))+'</td>';
+   }
+   h+='</tr>';
+  }});
+ const st=a=>{if(!a.length)return null;const m=a.reduce((x,y)=>x+y,0)/a.length;
+  const sd=Math.sqrt(a.reduce((x,y)=>x+(y-m)*(y-m),0)/Math.max(1,a.length-1));
+  const ma=a.reduce((x,y)=>x+Math.abs(y),0)/a.length;return{m,sd,ma,n:a.length};};
+ h+='<tr class="sum"><th class="l">Diferencia media ± DE</th><th></th>';
+ for(const [k] of VPAR){const s2=st(diffs[k]);
+  h+='<td colspan="3">'+(s2?((s2.m>=0?'+':'−')+Math.abs(s2.m).toFixed(2).replace('.',',')+' ± '+s2.sd.toFixed(2).replace('.',',')+'°  (n='+s2.n+')'):'—')+'</td>';}
+ h+='</tr><tr class="sum"><th class="l">Diferencia absoluta media</th><th></th>';
+ for(const [k] of VPAR){const s2=st(diffs[k]);
+  h+='<td colspan="3">'+(s2?s2.ma.toFixed(2).replace('.',',')+'°':'—')+'</td>';}
+ h+='</tr></table><div class="note">Escribe en «ref» el valor que midió tu software de referencia. La diferencia es herramienta menos referencia.</div>';
+ $('#valBody').innerHTML=h;
+ $('#valBody').querySelectorAll('input').forEach(inp=>inp.onchange=()=>{
+  const a=casesLoad(),c=a[+inp.dataset.c];
+  c.ref=c.ref||{D:{},I:{}};c.ref[inp.dataset.s]=c.ref[inp.dataset.s]||{};
+  c.ref[inp.dataset.s][inp.dataset.k]=inp.value.replace(',','.');
+  casesSave(a);renderVal();});
+}
+function valTSV(){
+ const list=casesLoad();let t='caso\tlado\t'+VPAR.map(([k])=>k+'\t'+k+'_ref\t'+k+'_dif').join('\t')+'\n';
+ for(const c of list)for(const sd of ['D','I']){const m=c.m&&c.m[sd];if(!m)continue;
+  t+=c.name+'\t'+sd;
+  for(const [k] of VPAR){const r=c.ref&&c.ref[sd]?c.ref[sd][k]:'';
+   const d=(r!==''&&r!==undefined&&r!==null)?(m[k]-parseFloat(r)).toFixed(2):'';
+   t+='\t'+m[k].toFixed(1)+'\t'+(r===undefined||r===null?'':r)+'\t'+d;}
+  t+='\n';}
+ return t;}
+$('#caseSave').onclick=doSaveCase;
+$('#valOpen').onclick=()=>{renderVal();$('#valPane').style.display='block';};
+$('#valClose').onclick=()=>{$('#valPane').style.display='none';};
+$('#valCopy').onclick=async()=>{try{await navigator.clipboard.writeText(valTSV());
+ $('#valCopy').textContent='Copiada';setTimeout(()=>$('#valCopy').textContent='Copiar tabla',1800);}catch(e){}};
+
+/* ---------- descargas e impresión ---------- */
+function puedeDescargar(){
+ try{const a=document.createElement('a');return 'download' in a && !!window.URL && !!URL.createObjectURL;}catch(e){return false;}}
+function descargar(blob,nombre){
+ try{
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=nombre;document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(u);a.remove();},1500);
+  return true;
+ }catch(e){return false;}}
+function nombreBase(){
+ const al=(($('#caseAlias')||{}).value||'caso').trim().replace(/[^\w\s.\-]/g,'').replace(/\s+/g,'-')||'caso';
+ return al+'-'+(side==='D'?'der':'izq')+'-'+new Date().toISOString().slice(0,10);}
+function canvasABlob(c){return new Promise(r=>c.toBlob(r,'image/png'));}
+
+const rp=$('#repPrint');
+if(rp)rp.onclick=()=>{
+ const c=$('#repHold').querySelector('canvas');if(!c)return;
+ const m=$('#repMsg');
+ try{
+  const w=window.open('','_blank');
+  if(!w){m.textContent='El navegador bloqueó la ventana de impresión. Usa Descargar PNG.';m.style.color='var(--wn)';return;}
+  w.document.write('<!DOCTYPE html><html><head><title>'+nombreBase()+'</title>'+
+   '<style>@page{size:A4;margin:0}html,body{margin:0;padding:0}img{width:100%;display:block}</style></head>'+
+   '<body><img src="'+c.toDataURL('image/png')+'"></body></html>');
+  w.document.close();
+  w.onload=()=>{w.focus();w.print();};
+  setTimeout(()=>{try{w.focus();w.print();}catch(e){}},700);
+ }catch(e){m.textContent='No se pudo abrir la ventana de impresión.';m.style.color='var(--wn)';}};
+
+const rd=$('#repDown');
+if(rd)rd.onclick=async()=>{
+ const c=$('#repHold').querySelector('canvas');if(!c)return;
+ const m=$('#repMsg');
+ const blob=await canvasABlob(c);
+ if(blob&&descargar(blob,'informe-'+nombreBase()+'.png')){m.textContent='Informe descargado.';m.style.color='var(--ac)';}
+ else{m.textContent='Las descargas están bloqueadas aquí. Usa Copiar y pega en Word.';m.style.color='var(--wn)';}
+ setTimeout(()=>{m.textContent='';},4000);};
+
+const di=$('#downImg');
+if(di)di.onclick=async()=>{
+ let c=null;try{c=composeAnnotated();}catch(e){}
+ if(!c)return;
+ const blob=await canvasABlob(c);
+ const ok=blob&&descargar(blob,'anotada-'+nombreBase()+'.png');
+ di.textContent=ok?'Descargada':'Bloqueado aquí, usa Copiar imagen';
+ setTimeout(()=>{di.textContent='Descargar imagen anotada';},2500);};
+
+function casosCSV(){
+ const L=casesLoad();
+ const cab=['id','fecha','seudonimo','observador','lado','modo','version','mLDFA','mMPTA','JLCA','HKA','MAD','JLO','WBL','anchoPlatilloMm','tecnica','rutaAkuma','objetivo','correccionGrados','cunaMm','largoCorteMm','puenteOseoMm','alturaBisagraMm','notas','puntos'];
+ const esc=v=>{const t=(v===null||v===undefined)?'':String(v);
+  return /[",;\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;};
+ let out=cab.join(';')+'\n';
+ for(const c of L){
+  const f=c.fila||{};
+  out+=cab.map(k=>esc(k==='fecha'?(f.fecha||c.date):f[k])).join(';')+'\n';}
+ return out;}
+
+const bcsv=$('#casesCSV');
+if(bcsv)bcsv.onclick=()=>{
+ const txt=casosCSV();
+ const blob=new Blob(['﻿'+txt],{type:'text/csv;charset=utf-8'});
+ if(!descargar(blob,'casos-'+new Date().toISOString().slice(0,10)+'.csv')){
+  navigator.clipboard.writeText(txt).catch(()=>{});
+  bcsv.textContent='Copiado al portapapeles';
+  setTimeout(()=>{bcsv.textContent='Descargar CSV';},2500);}};
+
+if(!puedeDescargar()){
+ ['#repDown','#downImg','#casesCSV'].forEach(k=>{const e=$(k);if(e)e.title='Las descargas pueden estar bloqueadas en esta vista.';});}
+
+resize();renderAll();
+</script>
+</body>
+</html>
