@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+title: Planificador de osteotomías de rodilla
+message: Si usas esta herramienta en un trabajo, cítala así.
+type: software
+authors:
+  - family-names: Irarrázaval Mainguyague
+    given-names: José Manuel
+    affiliation: Universidad de los Andes, Chile
+repository-code: https://github.com/jmirarrazaval/planificador-osteotomias
+url: https://jmirarrazaval.github.io/planificador-osteotomias/
+license: MIT
+version: "1.0"
+date-released: 2026-12-11
+keywords:
+  - osteotomía tibial alta
+  - osteotomía femoral distal
+  - planificación preoperatoria
+  - telerradiografía
+  - alineación de la extremidad inferior

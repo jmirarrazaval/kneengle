@@ -1,5 +1,9 @@
 # Planificador de osteotomías de rodilla
 
+> Herramienta de apoyo a la planificación, sin validación clínica. No sustituye el
+> juicio del cirujano ni la medición con un software validado. Úsala bajo tu propia
+> responsabilidad.
+
 Herramienta de planificación de osteotomías alrededor de la rodilla sobre telerradiografía.
 Se marcan puntos sobre la imagen y el programa calcula los ángulos, propone la técnica y
 planifica la cuña según el método de Miniaci.
@@ -41,7 +45,13 @@ La fila que se envía lleva un seudónimo del caso, las iniciales del observador
    cualquier usuario.
 4. Pegar la URL resultante en la página, en Configurar planilla.
 
+## Licencia y citación
+
+MIT. Si la usas en un trabajo, el archivo `CITATION.cff` tiene el formato de cita.
+
 ## Advertencia
 
 Es una herramienta de apoyo a la planificación. No sustituye el juicio clínico ni
-reemplaza la medición por un software validado. No está validada clínicamente.
+reemplaza la medición por un software validado. No está validada clínicamente: el
+acuerdo con software de referencia y la repetibilidad entre observadores están en
+curso y no hay resultados publicados.
