@@ -26,6 +26,23 @@ Se puede subir de modo a mitad de caso sin volver a marcar nada.
 DICOM (sin comprimir, RLE, JPEG lossless y JPEG baseline), archivos ZIP de estudio
 exportados desde el visor, y PNG o JPG.
 
+## Visor de mediciones manuales
+
+`visor.html` es una segunda página, independiente de la anterior. Es un visor de
+telerradiografía parecido al de la clínica: desplazar, acercar, ventana y nivel,
+invertir, lupa, regla, ángulo de tres puntos, ángulo entre dos rectas, círculo de tres
+puntos y calibración. No sugiere puntos ni corrige las líneas: cada ángulo sale de
+donde hizo clic quien mide.
+
+Está hecha para el brazo de método tradicional del estudio de validación, de modo que
+los evaluadores no necesiten instalar nada ni entrar al PACS. Entrega las mismas ocho
+cifras que la página principal (mLDFA, mMPTA, JLCA, HKA, MAD, JLO, línea de carga y
+ancho del platillo), calculadas con exactamente las mismas fórmulas y convenciones de
+signo, y las guarda en una hoja aparte de la misma planilla.
+
+Las dos páginas no están enlazadas entre sí a propósito: durante el estudio cada
+evaluador recibe solo la dirección de la página que le toca esa sesión.
+
 ## Base de datos opcional
 
 La página puede enviar cada caso a una hoja de cálculo propia a través de un receptor
@@ -35,6 +52,16 @@ nada a ninguna parte.
 
 La fila que se envía lleva un seudónimo del caso, las iniciales del observador, los
 ángulos, la técnica y la planificación. Nunca nombre, RUT ni la imagen.
+
+El receptor escribe en dos hojas de la misma planilla: `casos` para lo que viene de
+Kneengle y `tradicional` para lo que viene del visor. La página indica cuál con el
+campo `hoja`. El orden de las columnas de `casos` no se toca nunca, porque las filas ya
+guardadas se desalinearían; si la cabecera de una hoja no calza con la que espera el
+script, el receptor se niega a escribir y lo avisa en vez de corromper los datos.
+
+Cada fila se identifica por `id`. En el visor el `id` se arma con el código del caso,
+el seudónimo del evaluador y el número de sesión, así que volver a guardar corrige la
+fila en lugar de duplicarla, y cada sesión ocupa una fila propia.
 
 ## Puesta en marcha del receptor
 
