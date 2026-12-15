@@ -2,9 +2,11 @@
  *  Implementar como aplicacion web: ejecutar como uno mismo, acceso para cualquier usuario.
  *  Reemplazar SS_ID por el id de la hoja de calculo de destino.
  *
- *  Dos hojas en la misma planilla:
+ *  Tres hojas en la misma planilla:
  *    casos        -> mediciones y planificacion hechas con Kneengle
- *    tradicional  -> mediciones manuales hechas en el visor
+ *    tradicional  -> brazo manual del estudio, medido en el visor
+ *    asistido     -> brazo asistido del estudio, once puntos
+ *  tradicional y asistido tienen las mismas columnas, para poder apilarlas.
  *  La pagina que envia indica cual con el campo "hoja". Si no lo manda, va a casos.
  *
  *  El orden de las columnas de "casos" no se toca: las filas ya guardadas se
@@ -19,6 +21,9 @@ var HOJAS = {
     'tecnica','rutaAkuma','objetivo','correccionGrados','cunaMm','largoCorteMm',
     'puenteOseoMm','alturaBisagraMm','notas','puntos'],
   tradicional: ['id','fecha','seudonimo','observador','sesion','lado','metodo','version',
+    'mLDFA','mMPTA','JLCA','HKA','MAD','JLO','WBL','anchoPlatilloMm',
+    'segundos','notas','puntos'],
+  asistido: ['id','fecha','seudonimo','observador','sesion','lado','metodo','version',
     'mLDFA','mMPTA','JLCA','HKA','MAD','JLO','WBL','anchoPlatilloMm',
     'segundos','notas','puntos']
 };

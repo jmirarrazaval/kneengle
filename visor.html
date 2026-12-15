@@ -342,9 +342,7 @@ const ROWS=[
   lb:['Centro de la rodilla en la tibia, entre las espinas','Centro del tobillo',
       'Platillo medial','Platillo lateral']},
  {id:'jlca',t:'JLCA',sub:'dos rectas: las dos interlíneas',n:4,c:'--fem',
-  lb:['Cóndilo femoral medial','Cóndilo femoral lateral','Platillo medial','Platillo lateral']},
- {id:'carga',t:'Línea de carga',sub:'bordes del platillo y cruce del eje',n:3,c:'--wbl',
-  lb:['Borde medial del platillo','Borde lateral del platillo','Cruce del eje mecánico con el platillo']}];
+  lb:['Cóndilo femoral medial','Cóndilo femoral lateral','Platillo medial','Platillo lateral']}];
 const ROW=id=>ROWS.find(r=>r.id===id);
 
 /* ---------- escala ---------- */
@@ -367,7 +365,7 @@ function medU(){
 
 function calc(){
  const o={},mm=mmPerPx(),mu=medU();
- const e=PT.eje,ld=PT.ldfa,mp=PT.mpta,jl=PT.jlca,cg=PT.carga;
+ const e=PT.eje,ld=PT.ldfa,mp=PT.mpta,jl=PT.jlca;
  if(e&&e.length===4){
   /* recta femoral cabeza-escotadura, recta tibial espinas-tobillo:
      el angulo es el que forman las dos rectas, como en el visor del PACS */
@@ -393,10 +391,6 @@ function calc(){
   if(a>90)a=180-a;
   const gM=distToLine(jl[0],jl[2],jl[3]),gL=distToLine(jl[1],jl[2],jl[3]);
   o.JLCA=(gM<gL?1:-1)*a;}
- if(cg&&cg.length===3){
-  const w=V.sub(cg[1],cg[0]);
-  o.WBL=V.dot(V.sub(cg[2],cg[0]),w)/(V.dot(w,w)||1)*100;
-  o.platWpx=V.len(w);o.platW=mm?o.platWpx*mm:null;}
  return o;}
 
 /* ---------- vista ---------- */
@@ -498,13 +492,7 @@ function drawRow(x,r){
    lab(x,toScr(V.mid(V.mid(p[0],p[1]),V.mid(p[2],p[3]))),
     'JLCA '+f1(Math.abs(M.JLCA))+'°'+(M.JLCA>=0?' converge medial':' converge lateral'),
     cssv('--fem'),-16);
- }else if(r.id==='carga'){
-  seg(x,p[0],p[1],col,1.6);
-  const u=V.unit(V.sub(p[1],p[0])),nv={x:-u.y,y:u.x};
-  [p[0],p[1]].forEach(q=>seg(x,V.add(q,V.mul(nv,-9/sc)),V.add(q,V.mul(nv,9/sc)),col,1.6));
-  dot(x,p[2],col,4);
-  const mm=mmPerPx(),an=M.platW?f1(M.platW)+' mm':f1(M.platWpx)+' px';
-  lab(x,toScr(V.mid(p[0],p[1])),'LC '+Math.round(M.WBL)+' % - ancho '+an,col,18);}
+ }
  p.forEach(q=>dot(x,q,col));}
 
 function drawAnn(x,a){
@@ -839,7 +827,6 @@ function renderRows(){
   if(r.id==='ldfa')return f1(M.mLDFA)+'°';
   if(r.id==='mpta')return f1(M.mMPTA)+'°';
   if(r.id==='jlca')return f1(Math.abs(M.JLCA))+'°';
-  if(r.id==='carga')return Math.round(M.WBL)+' %';
   return '';};
  $('#rows').innerHTML=ROWS.map(r=>{
   const done=!!PT[r.id],arm=ARMED===r.id;
@@ -870,8 +857,6 @@ function renderRes(){
  h+=R('MAD',M.MADpx===undefined?'—':(mm?f1(M.MADpx*mm)+' mm':f1(M.MADpx)+' px'),
    M.MADpx===undefined?'':(M.MADmedial?'medial':'lateral'));
  h+=R('JLO',g(M.JLO),M.JLO===undefined?'':(M.jloDownMedial?'baja medial':'baja lateral'));
- h+=R('Línea de carga',M.WBL===undefined?'—':Math.round(M.WBL)+' %','0 medial, 100 lateral');
- h+=R('Ancho del platillo',M.platWpx===undefined?'—':(mm?f1(M.platWpx*mm)+' mm':f1(M.platWpx)+' px'));
  h+='</table>';
  h+='<div class="note">'+(mm?('Escala '+mm.toFixed(4).replace('.',',')+' mm/px, de la '+mmSrc())
    :'<span style="color:var(--wn)">Sin escala: la cabecera no trae pixel spacing. Usa Calibrar sobre un objeto de medida conocida para que las distancias salgan en milímetros.</span>')+'</div>';
@@ -943,8 +928,8 @@ function filaDatos(){
   version:APPVER,
   mLDFA:n2(M.mLDFA),mMPTA:n2(M.mMPTA),JLCA:n2(M.JLCA),HKA:n2(M.HKA),
   MAD:M.MAD===null||M.MAD===undefined?'':n2(M.MAD),
-  JLO:n2(M.JLO),WBL:n2(M.WBL),
-  anchoPlatilloMm:M.platW?n2(M.platW):'',
+  JLO:n2(M.JLO),WBL:'',
+  anchoPlatilloMm:'',
   segundos:segundos(),
   notas:'',
   puntos:JSON.stringify(pts)};}
