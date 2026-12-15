@@ -34,6 +34,11 @@ invertir, lupa, regla, ángulo de tres puntos, ángulo entre dos rectas, círcul
 puntos y calibración. No sugiere puntos ni corrige las líneas: cada ángulo sale de
 donde hizo clic quien mide.
 
+Los ángulos se marcan como en el visor del PACS: cuatro puntos, dos por cada recta, y
+el programa da el ángulo que forman. El eje mecánico también, porque el centro de la
+rodilla del fémur, en la escotadura, y el de la tibia, entre las espinas, son puntos
+distintos y conviene marcarlos por separado.
+
 Está hecha para el brazo de método tradicional del estudio de validación, de modo que
 los evaluadores no necesiten instalar nada ni entrar al PACS. Entrega las mismas ocho
 cifras que la página principal (mLDFA, mMPTA, JLCA, HKA, MAD, JLO, línea de carga y

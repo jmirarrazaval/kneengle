@@ -157,12 +157,12 @@ a{color:var(--wbl)}
   <button class="tool" data-t="regla" title="Regla: dos puntos, distancia en milímetros">
    <svg viewBox="0 0 24 24"><path d="m3 17 14-14 4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></svg>
    <b>Regla</b></button>
+  <button class="tool" data-t="ang4" title="Ángulo entre dos rectas, tipo Cobb: cuatro puntos, dos por cada recta. Es el que se usa para los ángulos de la rodilla">
+   <svg viewBox="0 0 24 24"><path d="M3 18h18M5 21 19 4"/><path d="M13 18a6 6 0 0 0-1.2-3.6"/></svg>
+   <b>4 puntos</b></button>
   <button class="tool" data-t="ang3" title="Ángulo de tres puntos, con el vértice en el segundo">
    <svg viewBox="0 0 24 24"><path d="M4 20h16M4 20 16 5"/><path d="M11 20a7 7 0 0 0-1.4-4.2"/></svg>
-   <b>Ángulo</b></button>
-  <button class="tool" data-t="ang4" title="Ángulo entre dos rectas: cuatro puntos, dos por recta">
-   <svg viewBox="0 0 24 24"><path d="M3 18h18M5 21 19 4"/><path d="M13 18a6 6 0 0 0-1.2-3.6"/></svg>
-   <b>2 rectas</b></button>
+   <b>3 puntos</b></button>
   <button class="tool" data-t="circ" title="Círculo por tres puntos, para la cabeza femoral">
    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/></svg>
    <b>Círculo</b></button>
@@ -332,13 +332,16 @@ function endpoint(){return ls(K_URL)||'';}
 function lado(){return $('#fLado').value;}
 
 const ROWS=[
- {id:'eje',t:'Eje mecánico',sub:'da el HKA y el MAD',n:3,c:'--ac',
-  lb:['Centro de la cabeza femoral','Centro de la rodilla','Centro del tobillo']},
- {id:'ldfa',t:'mLDFA',sub:'eje femoral y cóndilos',n:4,c:'--fem',
-  lb:['Centro de la cabeza femoral','Centro de la rodilla','Cóndilo femoral medial','Cóndilo femoral lateral']},
- {id:'mpta',t:'mMPTA',sub:'eje tibial y platillos, da también el JLO',n:4,c:'--tib',
-  lb:['Centro de la rodilla','Centro del tobillo','Platillo medial','Platillo lateral']},
- {id:'jlca',t:'JLCA',sub:'las dos interlíneas',n:4,c:'--fem',
+ {id:'eje',t:'Eje mecánico',sub:'dos rectas: da el HKA y el MAD',n:4,c:'--ac',
+  lb:['Centro de la cabeza femoral','Centro de la rodilla en el fémur, en la escotadura',
+      'Centro de la rodilla en la tibia, entre las espinas','Centro del tobillo']},
+ {id:'ldfa',t:'mLDFA',sub:'dos rectas: eje femoral e interlínea femoral',n:4,c:'--fem',
+  lb:['Centro de la cabeza femoral','Centro de la rodilla en el fémur, en la escotadura',
+      'Cóndilo femoral medial','Cóndilo femoral lateral']},
+ {id:'mpta',t:'mMPTA',sub:'dos rectas: eje tibial e interlínea tibial, da también el JLO',n:4,c:'--tib',
+  lb:['Centro de la rodilla en la tibia, entre las espinas','Centro del tobillo',
+      'Platillo medial','Platillo lateral']},
+ {id:'jlca',t:'JLCA',sub:'dos rectas: las dos interlíneas',n:4,c:'--fem',
   lb:['Cóndilo femoral medial','Cóndilo femoral lateral','Platillo medial','Platillo lateral']},
  {id:'carga',t:'Línea de carga',sub:'bordes del platillo y cruce del eje',n:3,c:'--wbl',
   lb:['Borde medial del platillo','Borde lateral del platillo','Cruce del eje mecánico con el platillo']}];
@@ -365,16 +368,20 @@ function medU(){
 function calc(){
  const o={},mm=mmPerPx(),mu=medU();
  const e=PT.eje,ld=PT.ldfa,mp=PT.mpta,jl=PT.jlca,cg=PT.carga;
- if(e&&e.length===3){
-  const hip=e[0],knee=e[1],ank=e[2];
-  const phi=angBetween(V.sub(knee,hip),V.sub(ank,knee));
-  const foot=footOn(knee,hip,ank);
-  const mad=V.dot(V.sub(foot,knee),mu);
+ if(e&&e.length===4){
+  /* recta femoral cabeza-escotadura, recta tibial espinas-tobillo:
+     el angulo es el que forman las dos rectas, como en el visor del PACS */
+  const hip=e[0],kF=e[1],kT=e[2],ank=e[3];
+  const phi=angBetween(V.sub(kF,hip),V.sub(ank,kT));
+  const kneeC=V.mid(kF,kT);
+  const foot=footOn(kneeC,hip,ank);
+  const mad=V.dot(V.sub(foot,kneeC),mu);
   o.varus=mad>0;
+  o.desv=phi;
   o.HKA=o.varus?180-phi:180+phi;
   o.MADpx=Math.abs(mad);o.MADmedial=o.varus;
   o.MAD=mm?o.MADpx*mm*(o.varus?-1:1):null;
-  o.foot=foot;}
+  o.foot=foot;o.kneeC=kneeC;}
  if(ld&&ld.length===4)o.mLDFA=angBetween(V.sub(ld[0],ld[1]),V.sub(ld[3],ld[2]));
  if(mp&&mp.length===4){
   const tv=V.sub(mp[2],mp[3]);
@@ -459,15 +466,18 @@ function drawRow(x,r){
  const p=PT[r.id];if(!p||p.length<r.n)return;
  const col=cssv(r.c),M=calc();
  if(r.id==='eje'){
-  seg(x,p[0],p[1],col,1.8);seg(x,p[1],p[2],col,1.8);
-  seg(x,p[0],p[2],col,1.1,[6,5]);
-  if(M.foot){
-   seg(x,p[1],M.foot,cssv('--wbl'),1.4);
+  seg(x,p[0],p[1],col,1.8);seg(x,p[2],p[3],col,1.8);
+  seg(x,p[0],p[3],col,1.1,[6,5]);
+  const X=inter(p[0],p[1],p[2],p[3]);
+  toIntersect(x,p[0],p[1],X,col);toIntersect(x,p[2],p[3],X,col);
+  if(M.foot&&M.kneeC){
+   seg(x,M.kneeC,M.foot,cssv('--wbl'),1.4);
    const mm=mmPerPx();
-   if(M.MADpx>2)lab(x,toScr(V.mid(p[1],M.foot)),
+   if(M.MADpx>2)lab(x,toScr(V.mid(M.kneeC,M.foot)),
     (mm?f1(M.MADpx*mm)+' mm':f1(M.MADpx)+' px')+' '+(M.MADmedial?'medial':'lateral'),
     cssv('--wbl'),-14);}
-  if(M.HKA!==undefined)lab(x,toScr(p[1]),'HKA '+f1(M.HKA)+'°'+(M.varus?' varo':' valgo'),col,16);
+  if(M.HKA!==undefined)lab(x,toScr(M.kneeC||p[1]),
+   'HKA '+f1(M.HKA)+'° - '+f1(M.desv)+'° de '+(M.varus?'varo':'valgo'),col,16);
  }else if(r.id==='ldfa'){
   seg(x,p[0],p[1],col,1.6);seg(x,p[2],p[3],col,1.6);
   const X=inter(p[0],p[1],p[2],p[3]);
@@ -724,7 +734,7 @@ function renderHint(){
    ' <i>('+(BUF.length+1)+' de '+r.n+')</i>';
   el.style.display='block';return;}
  if(TOOL&&NEED[TOOL]){
-  const nm={regla:'Regla',ang3:'Ángulo',ang4:'Ángulo entre dos rectas',
+  const nm={regla:'Regla',ang3:'Ángulo de tres puntos',ang4:'Ángulo entre dos rectas, cuatro puntos',
    circ:'Círculo de tres puntos',linea:'Línea',cal:'Calibrar'}[TOOL];
   el.innerHTML='<b>'+nm+'</b> <i>punto '+(BUF.length+1)+' de '+NEED[TOOL]+'</i>';
   el.style.display='block';return;}
