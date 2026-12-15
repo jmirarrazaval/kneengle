@@ -905,6 +905,8 @@ setInterval(()=>{
  $('#clock').textContent=String(m).padStart(2,'0')+':'+String(s%60).padStart(2,'0');},1000);
 
 /* ---------- guardar ---------- */
+function hhmm(){const d=new Date();
+ return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
 function filaDatos(){
  const M=calc(),mm=mmPerPx();
  const rd=p=>[Math.round(p.x*10)/10,Math.round(p.y*10)/10];
@@ -948,7 +950,7 @@ async function guardar(){
   const t=await r.text();
   let j=null;try{j=JSON.parse(t);}catch(e){}
   if(j&&j.ok)SYNC={e:'ok',m:(j.accion==='actualizado'?'Fila actualizada':'Fila agregada')+
-    ' a las '+new Date().toLocaleTimeString().slice(0,5)+'. Caso '+d.seudonimo+', '+d.segundos+' s.'};
+    ' a las '+hhmm()+'. Caso '+d.seudonimo+', '+d.segundos+' s.'};
   else SYNC={e:'pend',m:(j&&j.error)?('La planilla respondió: '+j.error):
     'Respuesta inesperada de la planilla. Avisa al investigador antes de seguir.'};
  }catch(err){
